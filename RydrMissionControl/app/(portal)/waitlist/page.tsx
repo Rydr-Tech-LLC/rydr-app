@@ -1,5 +1,7 @@
 import { getWorkspaceDb } from "@/lib/firebaseAdmin";
 import { timeAgo, toDateSafe } from "@/lib/format";
+import { getMissionControlSession } from "@/lib/session";
+import { redirect } from "next/navigation";
 import StatusPill from "@/components/StatusPill";
 import WaitlistActions from "./WaitlistActions";
 
@@ -25,6 +27,9 @@ interface WaitlistRecord {
 }
 
 export default async function WaitlistPage() {
+  const session = await getMissionControlSession();
+  if (!session) redirect("/login");
+  const canManageStatus = session.role === "admin";
   const snap = await (await getWorkspaceDb()).collection("betaWaitlist").limit(500).get();
   const entries = snap.docs
     .map((doc) => ({ ...(doc.data() as Omit<WaitlistRecord, "id">), id: doc.id }))
@@ -88,13 +93,13 @@ export default async function WaitlistPage() {
                       {entry.approvalEmailStatus && <span>Approval email: {entry.approvalEmailStatus}</span>}
                       {reviewedAt && <span>Reviewed: {timeAgo(reviewedAt)}</span>}
                     </div>
-                    {entry.rejectionReason && (
+                    {canManageStatus && entry.rejectionReason && (
                       <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
                         Rejection reason: {entry.rejectionReason}
                       </p>
                     )}
                   </div>
-                  <WaitlistActions id={entry.id} status={status} />
+                  <WaitlistActions id={entry.id} status={status} canManageStatus={canManageStatus} />
                 </div>
               );
             })}

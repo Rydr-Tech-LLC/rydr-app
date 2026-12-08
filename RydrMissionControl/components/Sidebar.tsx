@@ -26,7 +26,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 
 import {WorkspaceSwitcher, useWorkspace} from "./WorkspaceContext";
-import type { MissionControlRole } from "@/lib/missionControlAccess";
+import { canAccessMissionControlPath, type MissionControlRole } from "@/lib/missionControlAccess";
 
 const CAMPUS_GROWTH_ITEMS = [
   { href: "/campus-growth/agent", label: "Marketing Agent" },
@@ -96,12 +96,7 @@ export default function Sidebar({
   const drawer = useRef<HTMLElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const navItems =
-    role === "marketing"
-      ? NAV_ITEMS.filter(
-          (item) => item.href === "/campus-growth" || item.href === "/settings",
-        )
-      : NAV_ITEMS;
+  const navItems = NAV_ITEMS.filter((item) => canAccessMissionControlPath(role, item.href));
 
   useEffect(() => {
     setMobileOpen(false);

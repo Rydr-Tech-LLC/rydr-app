@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { writeAuditLog } from "@/lib/auditLog";
 import { getWorkspaceDb } from "@/lib/firebaseAdmin";
-import { requireAdminSession } from "@/lib/session";
+import { getMissionControlSession } from "@/lib/session";
 import { notificationService } from "@/src/services/notifications/NotificationService";
 
 type WaitlistDecision = "approved" | "rejected" | "pending";
@@ -14,10 +14,8 @@ interface DecisionBody {
 
 export async function POST(request: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
-  let session;
-  try {
-    session = await requireAdminSession();
-  } catch {
+  const session = await getMissionControlSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
@@ -29,21 +27,16 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
     return NextResponse.json({ error: "Decision must be approved, rejected, or pending." }, { status: 400 });
   }
 
+  if (session.role === "marketing" && decision !== "approved") {
+    return NextResponse.json({ error: "Marketing can only approve pending requests." }, { status: 403 });
+  }
+
   if (decision === "rejected" && !reason) {
     return NextResponse.json({ error: "A rejection reason is required." }, { status: 400 });
   }
 
-  const waitlistRef = (await getWorkspaceDb()).collection("betaWaitlist").doc(params.id);
-  const snap = await waitlistRef.get();
-  if (!snap.exists) {
-    return NextResponse.json({ error: "Waitlist application not found." }, { status: 404 });
-  }
-
-  const data = snap.data() ?? {};
-  const email = typeof data.email === "string" ? data.email : "";
-  const firstName = typeof data.firstName === "string" ? data.firstName : undefined;
-  const role = data.role === "driver" || data.role === "rider" ? data.role : undefined;
-  const phoneNumber = normalizeE164Phone(data.phoneNumber);
+  const db = await getWorkspaceDb();
+  const waitlistRef = db.collection("betaWaitlist").doc(params.id);
 
   const update: Record<string, unknown> = {
     status: decision,
@@ -73,56 +66,68 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
     update.rejectionReason = FieldValue.delete();
   }
 
-  await waitlistRef.set(update, { merge: true });
+  const result = await db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(waitlistRef);
+    if (!snap.exists) return { outcome: "missing" } as const;
 
-  if (role && phoneNumber) {
-    const inviteRef = (await getWorkspaceDb()).collection("betaInvites").doc(role).collection("phones").doc(phoneNumber);
-    if (decision === "approved") {
-      await inviteRef.set(
-        {
-          role,
-          phoneNumber,
-          email,
-          waitlistId: params.id,
-          status: "approved",
-          approvedAt: FieldValue.serverTimestamp(),
-          approvedBy: session.uid,
-          updatedAt: FieldValue.serverTimestamp()
-        },
-        { merge: true }
-      );
-    } else {
-      await inviteRef.set(
+    const data = snap.data() ?? {};
+    if (session.role === "marketing" && (data.status ?? "pending") !== "pending") {
+      return { outcome: "reviewed" } as const;
+    }
+
+    const email = typeof data.email === "string" ? data.email : "";
+    const firstName = typeof data.firstName === "string" ? data.firstName : undefined;
+    const role = data.role === "driver" || data.role === "rider" ? data.role : undefined;
+    const phoneNumber = normalizeE164Phone(data.phoneNumber);
+
+    transaction.set(waitlistRef, update, { merge: true });
+    if (role && phoneNumber) {
+      const inviteRef = db.collection("betaInvites").doc(role).collection("phones").doc(phoneNumber);
+      transaction.set(
+        inviteRef,
         {
           role,
           phoneNumber,
           email,
           waitlistId: params.id,
           status: decision,
+          ...(decision === "approved" && {
+            approvedAt: FieldValue.serverTimestamp(),
+            approvedBy: session.uid,
+          }),
           updatedAt: FieldValue.serverTimestamp()
         },
         { merge: true }
       );
     }
+    return { outcome: "updated", email, firstName, role } as const;
+  });
+
+  if (result.outcome === "missing") {
+    return NextResponse.json({ error: "Waitlist application not found." }, { status: 404 });
   }
+  if (result.outcome === "reviewed") {
+    return NextResponse.json({ error: "This application has already been reviewed. Refresh the waitlist to see its current status." }, { status: 409 });
+  }
+  const { email, firstName, role } = result;
 
   let emailStatus: "not_sent" | "sent" | "simulated" | "failed" = "not_sent";
   let emailError: string | undefined;
   let emailProviderId: string | null | undefined;
 
   if (decision === "approved" && email) {
-    const result = await notificationService.sendBetaApproval({ to: email, firstName, role });
-    emailStatus = result.ok ? (result.providerMessageId === "simulated-test-email" ? "simulated" : "sent") : "failed";
-    emailError = result.error;
-    emailProviderId = result.providerMessageId;
+    const delivery = await notificationService.sendBetaApproval({ to: email, firstName, role });
+    emailStatus = delivery.ok ? (delivery.providerMessageId === "simulated-test-email" ? "simulated" : "sent") : "failed";
+    emailError = delivery.error;
+    emailProviderId = delivery.providerMessageId;
 
     await waitlistRef.set(
       {
         approvalEmailStatus: emailStatus,
         approvalEmailSentAt: emailStatus === "sent" ? FieldValue.serverTimestamp() : null,
         approvalEmailSimulatedAt: emailStatus === "simulated" ? FieldValue.serverTimestamp() : null,
-        approvalEmailError: result.ok ? FieldValue.delete() : result.error,
-        approvalEmailProviderId: result.providerMessageId ?? null
+        approvalEmailError: delivery.ok ? FieldValue.delete() : delivery.error,
+        approvalEmailProviderId: delivery.providerMessageId ?? null
       },
       { merge: true }
     );

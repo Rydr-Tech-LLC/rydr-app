@@ -12,8 +12,10 @@ gated by a Firebase Auth **custom claim**, which only a server with your
 Firebase Admin service account can set:
 
 - `role: "admin"` grants full Mission Control access.
-- `role: "marketing"` grants access only to Campus Growth, its modules, and
-  personal Settings for changing the user's own password.
+- `role: "marketing"` grants access to Campus Growth and its modules, the beta
+  waitlist in Test and Live Beta, and personal Settings for changing the user's
+  own password. Marketing can approve pending requests. Admins can also reject
+  requests, return them to Pending, and review rejection reasons.
 
 1. Staff member signs in with email/password (Firebase Auth) on `/login`.
 2. The client sends the resulting ID token to `POST /api/session`.

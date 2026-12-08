@@ -1,11 +1,14 @@
 "use client";
-import {useWorkspaceRouter as useRouter} from "@/components/WorkspaceContext";
-
-
+import { useWorkspace, useWorkspaceRouter as useRouter } from "@/components/WorkspaceContext";
 import { useState } from "react";
 
-export default function WaitlistActions({ id, status }: { id: string; status: string }) {
+export default function WaitlistActions({ id, status, canManageStatus }: {
+  id: string;
+  status: string;
+  canManageStatus: boolean;
+}) {
   const router = useRouter();
+  const workspace = useWorkspace();
   const [busy, setBusy] = useState<"approved" | "rejected" | "pending" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -23,7 +26,7 @@ export default function WaitlistActions({ id, status }: { id: string; status: st
     try {
       const response = await fetch(`/api/waitlist/${id}/decision`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-rydr-workspace": workspace },
         body: JSON.stringify({ decision, reason })
       });
       const payload = (await response.json().catch(() => null)) as { error?: string; emailStatus?: string } | null;
@@ -42,33 +45,41 @@ export default function WaitlistActions({ id, status }: { id: string; status: st
     }
   }
 
+  if (!canManageStatus && status !== "pending" && !message) return null;
+
   return (
     <div className="flex flex-col items-end gap-1.5">
       <div className="flex flex-wrap justify-end gap-1.5">
-        <button
-          type="button"
-          disabled={busy !== null || status === "approved"}
-          onClick={() => decide("approved")}
-          className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {busy === "approved" ? "Approving..." : "Approve"}
-        </button>
-        <button
-          type="button"
-          disabled={busy !== null || status === "pending"}
-          onClick={() => decide("pending")}
-          className="rounded-md border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Pending
-        </button>
-        <button
-          type="button"
-          disabled={busy !== null || status === "rejected"}
-          onClick={() => decide("rejected")}
-          className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Reject
-        </button>
+        {(canManageStatus || status === "pending") && (
+          <button
+            type="button"
+            disabled={busy !== null || status === "approved"}
+            onClick={() => decide("approved")}
+            className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {busy === "approved" ? "Approving..." : "Approve"}
+          </button>
+        )}
+        {canManageStatus && (
+          <>
+            <button
+              type="button"
+              disabled={busy !== null || status === "pending"}
+              onClick={() => decide("pending")}
+              className="rounded-md border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Pending
+            </button>
+            <button
+              type="button"
+              disabled={busy !== null || status === "rejected"}
+              onClick={() => decide("rejected")}
+              className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Reject
+            </button>
+          </>
+        )}
       </div>
       {message && <p className="max-w-xs text-right text-[11px] text-muted">{message}</p>}
     </div>
