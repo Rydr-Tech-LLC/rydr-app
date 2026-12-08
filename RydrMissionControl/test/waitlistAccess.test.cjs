@@ -16,6 +16,7 @@ let workspace;
 let records;
 let deliveries;
 let audits;
+let discordEnabled;
 
 const db = {
   collection: (path) => ({
@@ -28,6 +29,7 @@ const db = {
       return { exists: Boolean(data), data: () => data };
     },
     set: ({ path }, update) => write(path, update),
+    create: ({ path }, update) => write(path, update),
   }),
 };
 
@@ -38,6 +40,12 @@ function write(path, update) {
 const load = Module._load;
 Module._load = function (id, parent, ...args) {
   if (id === '@/lib/missionControlAccess') return access;
+  if (id === '@/lib/workspace') return { currentWorkspace: async () => workspace };
+  if (id === 'server-only') return {};
+  if (id === '@/lib/discordBetaInvite') {
+    const invite = load.call(this, '../lib/discordBetaInvite.ts', module, ...args);
+    return { ...invite, discordVerificationUrl: () => discordEnabled ? new URL('https://verify.example/discordBetaVerification') : null };
+  }
   if (id === '@/lib/session') return { getMissionControlSession: async () => session };
   if (id === '@/lib/firebaseAdmin') return { getWorkspaceDb: async () => db };
   if (id === '@/lib/auditLog') return { writeAuditLog: async (entry) => audits.push(entry) };
@@ -61,6 +69,7 @@ function seed(role, status) {
   };
   deliveries = [];
   audits = [];
+  discordEnabled = false;
 }
 
 function decide(selectedWorkspace, decision, reason) {
@@ -122,4 +131,20 @@ test('Waitlist decisions require staff authentication and admins retain their re
   assert.equal(records.test.get('betaWaitlist/rider').status, 'rejected');
   assert.equal((await decide('test', 'pending')).status, 200);
   assert.equal(records.test.get('betaWaitlist/rider').status, 'pending');
+});
+
+test('only Live Beta approval emails get a Discord claim and Firestore stores only its hash', async () => {
+  seed('marketing', 'pending');
+  discordEnabled = true;
+  assert.equal((await decide('test', 'approved')).status, 200);
+  assert.equal(deliveries[0].discordClaim, undefined);
+  const result = await decide('live-beta', 'approved');
+  assert.equal(result.status, 200);
+
+  const { code, url } = deliveries[1].discordClaim;
+  const hash = require('node:crypto').createHash('sha256').update(code).digest('hex');
+  assert.equal(new URL(url).hash, `#${code}`);
+  assert.equal(records['live-beta'].get('betaWaitlist/rider').discordClaimHash, hash);
+  assert.equal(records['live-beta'].get(`betaDiscordClaims/${hash}`).waitlistId, 'rider');
+  assert.equal((await result.text()).includes(code), false);
 });

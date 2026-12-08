@@ -2,17 +2,18 @@
 import { useWorkspace, useWorkspaceRouter as useRouter } from "@/components/WorkspaceContext";
 import { useState } from "react";
 
-export default function WaitlistActions({ id, status, canManageStatus }: {
+export default function WaitlistActions({ id, status, canManageStatus, canResendDiscord }: {
   id: string;
   status: string;
   canManageStatus: boolean;
+  canResendDiscord: boolean;
 }) {
   const router = useRouter();
   const workspace = useWorkspace();
-  const [busy, setBusy] = useState<"approved" | "rejected" | "pending" | null>(null);
+  const [busy, setBusy] = useState<"approved" | "rejected" | "pending" | "resend-discord" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  async function decide(decision: "approved" | "rejected" | "pending") {
+  async function decide(decision: Exclude<typeof busy, null>) {
     const reason =
       decision === "rejected"
         ? window.prompt("Why is this beta request being rejected? This stays internal.")
@@ -27,7 +28,7 @@ export default function WaitlistActions({ id, status, canManageStatus }: {
       const response = await fetch(`/api/waitlist/${id}/decision`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-rydr-workspace": workspace },
-        body: JSON.stringify({ decision, reason })
+        body: JSON.stringify(decision === "resend-discord" ? { action: decision } : { decision, reason })
       });
       const payload = (await response.json().catch(() => null)) as { error?: string; emailStatus?: string } | null;
 
@@ -36,7 +37,7 @@ export default function WaitlistActions({ id, status, canManageStatus }: {
       }
 
       const emailNote = decision === "approved" ? ` Approval email: ${payload?.emailStatus ?? "not_sent"}.` : "";
-      setMessage(`Updated to ${decision}.${emailNote}`);
+      setMessage(decision === "resend-discord" ? "Discord connection link sent." : `Updated to ${decision}.${emailNote}`);
       router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to update waitlist request.");
@@ -45,11 +46,15 @@ export default function WaitlistActions({ id, status, canManageStatus }: {
     }
   }
 
-  if (!canManageStatus && status !== "pending" && !message) return null;
+  if (!canManageStatus && status !== "pending" && !canResendDiscord && !message) return null;
 
   return (
     <div className="flex flex-col items-end gap-1.5">
       <div className="flex flex-wrap justify-end gap-1.5">
+        {canResendDiscord && <button type="button" disabled={busy !== null} onClick={() => decide("resend-discord")}
+          className="rounded-md border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink disabled:opacity-40">
+          {busy === "resend-discord" ? "Sending..." : "Resend Discord link"}
+        </button>}
         {(canManageStatus || status === "pending") && (
           <button
             type="button"

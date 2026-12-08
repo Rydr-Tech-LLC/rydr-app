@@ -2,7 +2,7 @@ import "server-only";
 
 import { emailService, type EmailService, type SendEmailResult } from "./EmailService";
 import { betaApprovedTemplate } from "./templates/betaApproved";
-import { escapeHtml, genericTemplate, paragraph } from "./templates/genericTemplate";
+import { escapeHtml, genericTemplate, paragraph, primaryButton } from "./templates/genericTemplate";
 import { waitlistConfirmationTemplate } from "./templates/waitlistConfirmation";
 
 export interface NotificationResult {
@@ -31,6 +31,7 @@ export interface BetaApprovalInput {
   to: string;
   firstName?: string;
   role: "rider" | "driver";
+  discordClaim?: { code: string; url: string };
 }
 
 export interface GenericEmailInput {
@@ -128,6 +129,7 @@ export class NotificationService {
       role: input.role,
       riderTestFlightUrl: optionalEnv("TESTFLIGHT_RIDER_URL") ?? "https://testflight.apple.com/join/m7YMYqCn",
       driverTestFlightUrl: optionalEnv("TESTFLIGHT_DRIVER_URL") ?? "https://testflight.apple.com/join/vGTnKeBV",
+      discordClaim: input.discordClaim,
       discordInviteUrl: "https://discord.gg/nhFwpADkD7",
       discordChannelUrl: "https://discord.com/channels/1521954500498165840/1530594332778954923"
     });
@@ -140,6 +142,21 @@ export class NotificationService {
         text: template.text
       })
     );
+  }
+
+  async resendDiscordBetaInvite(input: BetaApprovalInput & { discordClaim: NonNullable<BetaApprovalInput["discordClaim"]> }): Promise<NotificationResult> {
+    const subject = "Connect Discord to your Rydr beta access";
+    const { url, code } = input.discordClaim;
+    const instructions = "Already on the Rydr Live Beta Discord? Open the welcome channel, enter /verify, and paste your code into the private form.";
+    return this.toNotificationResult(await this.email.sendEmail({
+      to: input.to,
+      subject,
+      html: genericTemplate({
+        title: subject,
+        children: `${paragraph("Connect your Discord account to get access to your Rydr beta channels.")}${primaryButton("Connect Discord", url)}${paragraph(instructions)}${paragraph(`Verification code: ${escapeHtml(code)}`)}`,
+      }),
+      text: `Connect Discord: ${url}\n\n${instructions}\n\nVerification code: ${code}`,
+    }));
   }
 
   async sendGenericEmail(input: GenericEmailInput): Promise<NotificationResult> {

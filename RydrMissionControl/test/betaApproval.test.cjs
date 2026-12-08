@@ -56,6 +56,20 @@ test('both approval emails use the shared Rydr Live Beta Discord invite',async()
   }
  }
 });
+test('approval and resend emails include the connection link and Discord fallback code',async()=>{
+ const {sent,notifications}=captureEmail();
+ const discordClaim={code:'a'.repeat(32),url:`https://verify.example/connect#${'a'.repeat(32)}`};
+ const input={to:'tester@example.com',role:'rider',discordClaim};
+ await notifications.sendBetaApproval(input);
+ await notifications.resendDiscordBetaInvite(input);
+ for(const email of sent){
+  for(const content of [email.html,email.text]){
+   assert.ok(content.includes(discordClaim.url));
+   assert.ok(content.includes(discordClaim.code));
+   assert.match(content,/\/verify/);
+  }
+ }
+});
 test('Discord alone is not treated as an available app download',()=>{
  const result=betaApprovedTemplate({role:'rider',discordInviteUrl:links.discordInviteUrl});
  for(const content of [result.html,result.text]){

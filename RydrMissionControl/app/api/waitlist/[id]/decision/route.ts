@@ -3,11 +3,14 @@ import { FieldValue } from "firebase-admin/firestore";
 import { writeAuditLog } from "@/lib/auditLog";
 import { getWorkspaceDb } from "@/lib/firebaseAdmin";
 import { getMissionControlSession } from "@/lib/session";
+import { currentWorkspace } from "@/lib/workspace";
+import { discordVerificationUrl, issueDiscordBetaInvite } from "@/lib/discordBetaInvite";
 import { notificationService } from "@/src/services/notifications/NotificationService";
 
 type WaitlistDecision = "approved" | "rejected" | "pending";
 
 interface DecisionBody {
+  action?: unknown;
   decision?: unknown;
   reason?: unknown;
 }
@@ -20,6 +23,7 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
   }
 
   const body = (await request.json().catch(() => null)) as DecisionBody | null;
+  if (body?.action === "resend-discord") return resendDiscordInvite(params.id, session);
   const decision = cleanDecision(body?.decision);
   const reason = cleanReason(body?.reason);
 
@@ -37,6 +41,7 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
 
   const db = await getWorkspaceDb();
   const waitlistRef = db.collection("betaWaitlist").doc(params.id);
+  const connectUrl = decision === "approved" && (await currentWorkspace()) === "live-beta" ? discordVerificationUrl() : null;
 
   const update: Record<string, unknown> = {
     status: decision,
@@ -80,7 +85,16 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
     const role = data.role === "driver" || data.role === "rider" ? data.role : undefined;
     const phoneNumber = normalizeE164Phone(data.phoneNumber);
 
-    transaction.set(waitlistRef, update, { merge: true });
+    const alreadyAssigned = data.status === "approved" && data.discordLink?.status === "assigned";
+    const invite = connectUrl && email && role && !alreadyAssigned
+      ? issueDiscordBetaInvite(db, transaction, params.id, connectUrl) : null;
+    transaction.set(waitlistRef, {
+      ...update,
+      ...(invite ? { discordClaimHash: invite.hash, discordInviteIssuedAt: FieldValue.serverTimestamp() } : {}),
+      ...(decision !== "approved" ? { discordClaimHash: FieldValue.delete() } : {}),
+      ...(invite && data.status !== "approved" && data.discordLink?.userId
+        ? { discordLink: { ...data.discordLink, status: "awaiting" } } : {}),
+    }, { merge: true });
     if (role && phoneNumber) {
       const inviteRef = db.collection("betaInvites").doc(role).collection("phones").doc(phoneNumber);
       transaction.set(
@@ -100,7 +114,7 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
         { merge: true }
       );
     }
-    return { outcome: "updated", email, firstName, role } as const;
+    return { outcome: "updated", email, firstName, role, invite } as const;
   });
 
   if (result.outcome === "missing") {
@@ -109,14 +123,14 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
   if (result.outcome === "reviewed") {
     return NextResponse.json({ error: "This application has already been reviewed. Refresh the waitlist to see its current status." }, { status: 409 });
   }
-  const { email, firstName, role } = result;
+  const { email, firstName, role, invite } = result;
 
   let emailStatus: "not_sent" | "sent" | "simulated" | "failed" = "not_sent";
   let emailError: string | undefined;
   let emailProviderId: string | null | undefined;
 
   if (decision === "approved" && email) {
-    const delivery = await notificationService.sendBetaApproval({ to: email, firstName, role });
+    const delivery = await notificationService.sendBetaApproval({ to: email, firstName, role, discordClaim: invite ?? undefined });
     emailStatus = delivery.ok ? (delivery.providerMessageId === "simulated-test-email" ? "simulated" : "sent") : "failed";
     emailError = delivery.error;
     emailProviderId = delivery.providerMessageId;
@@ -149,6 +163,30 @@ export async function POST(request: NextRequest, props: { params: Promise<{ id: 
     emailError,
     emailProviderId
   });
+}
+
+async function resendDiscordInvite(id: string, session: NonNullable<Awaited<ReturnType<typeof getMissionControlSession>>>) {
+  const url = (await currentWorkspace()) === "live-beta" ? discordVerificationUrl() : null;
+  if (!url) return NextResponse.json({ error: "Discord verification is unavailable in this workspace." }, { status: 409 });
+  const db = await getWorkspaceDb();
+  const ref = db.collection("betaWaitlist").doc(id);
+  const claim = await db.runTransaction(async (transaction) => {
+    const entry = (await transaction.get(ref)).data();
+    if (entry?.status !== "approved" || entry.discordLink?.status === "assigned" ||
+        typeof entry.email !== "string" || !entry.email || (entry.role !== "rider" && entry.role !== "driver")) return null;
+    if (entry.discordInviteIssuedAt?.toMillis() > Date.now() - 60_000) return null;
+    const invite = issueDiscordBetaInvite(db, transaction, id, url);
+    transaction.update(ref, { discordClaimHash: invite.hash, discordInviteIssuedAt: FieldValue.serverTimestamp() });
+    return { invite, email: entry.email as string, role: entry.role as "rider" | "driver" };
+  });
+  if (!claim) return NextResponse.json({ error: "Send a new link for an approved, unlinked applicant. Wait one minute between sends." }, { status: 409 });
+
+  const delivery = await notificationService.resendDiscordBetaInvite({ to: claim.email, role: claim.role, discordClaim: claim.invite });
+  await ref.update({ discordInviteEmailStatus: delivery.ok ? "sent" : "failed" });
+  await writeAuditLog({ adminUid: session.uid, adminEmail: session.email ?? undefined, action: "waitlist_discord_invite_resent", targetType: "betaWaitlist", targetId: id });
+  return delivery.ok
+    ? NextResponse.json({ ok: true })
+    : NextResponse.json({ error: "The Discord email could not be sent. Please try again shortly." }, { status: 502 });
 }
 
 function cleanDecision(value: unknown): WaitlistDecision | "" {

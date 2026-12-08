@@ -55,7 +55,8 @@ export async function POST(request: NextRequest) {
   }
 
   const waitlistRole = role as WaitlistRole;
-  const waitlistRef = (await getWorkspaceDb()).collection("betaWaitlist");
+  const db = await getWorkspaceDb();
+  const waitlistRef = db.collection("betaWaitlist");
   const existing = await waitlistRef
     .where("emailLower", "==", email)
     .where("role", "==", waitlistRole)
@@ -87,7 +88,13 @@ export async function POST(request: NextRequest) {
   } else {
     const doc = existing.docs[0];
     applicationId = doc.id;
-    await doc.ref.set(payload, { merge: true });
+    const shouldSendConfirmation = await db.runTransaction(async (transaction) => {
+      const current = await transaction.get(doc.ref);
+      if (current.get("status") === "approved") return false;
+      transaction.set(doc.ref, payload, { merge: true });
+      return true;
+    });
+    if (!shouldSendConfirmation) return json(request, { ok: true, applicationId, status: "pending", created }, 200);
   }
 
   const emailResult = await notificationService.sendWaitlistConfirmation({

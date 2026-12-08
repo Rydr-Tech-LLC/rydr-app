@@ -2,6 +2,8 @@ import { getWorkspaceDb } from "@/lib/firebaseAdmin";
 import { timeAgo, toDateSafe } from "@/lib/format";
 import { getMissionControlSession } from "@/lib/session";
 import { redirect } from "next/navigation";
+import { currentWorkspace } from "@/lib/workspace";
+import { discordVerificationUrl } from "@/lib/discordBetaInvite";
 import StatusPill from "@/components/StatusPill";
 import WaitlistActions from "./WaitlistActions";
 
@@ -24,12 +26,15 @@ interface WaitlistRecord {
   rejectionReason?: string;
   createdAt?: { toDate?: () => Date } | null;
   reviewedAt?: { toDate?: () => Date } | null;
+  discordLink?: { status?: string; username?: string };
+  discordInviteEmailStatus?: string;
 }
 
 export default async function WaitlistPage() {
   const session = await getMissionControlSession();
   if (!session) redirect("/login");
   const canManageStatus = session.role === "admin";
+  const discordEnabled = (await currentWorkspace()) === "live-beta" && Boolean(discordVerificationUrl());
   const snap = await (await getWorkspaceDb()).collection("betaWaitlist").limit(500).get();
   const entries = snap.docs
     .map((doc) => ({ ...(doc.data() as Omit<WaitlistRecord, "id">), id: doc.id }))
@@ -74,6 +79,8 @@ export default async function WaitlistPage() {
               const status = entry.status ?? "pending";
               const createdAt = toDateSafe(entry.createdAt);
               const reviewedAt = toDateSafe(entry.reviewedAt);
+              const showDiscord = discordEnabled && status === "approved";
+              const discordAssigned = entry.discordLink?.status === "assigned";
               return (
                 <div key={entry.id} className="grid gap-4 px-5 py-4 lg:grid-cols-[1fr_auto]">
                   <div className="min-w-0">
@@ -92,6 +99,10 @@ export default async function WaitlistPage() {
                       <span>Confirmation email: {entry.confirmationEmailStatus ?? "unknown"}</span>
                       {entry.approvalEmailStatus && <span>Approval email: {entry.approvalEmailStatus}</span>}
                       {reviewedAt && <span>Reviewed: {timeAgo(reviewedAt)}</span>}
+                      {showDiscord && <span>Discord: {discordAssigned && entry.discordLink?.username
+                        ? `Role assigned to @${entry.discordLink.username}`
+                        : entry.discordInviteEmailStatus === "failed" || entry.discordLink?.status === "linking"
+                          ? "Needs attention" : "Awaiting connection"}</span>}
                     </div>
                     {canManageStatus && entry.rejectionReason && (
                       <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
@@ -99,7 +110,7 @@ export default async function WaitlistPage() {
                       </p>
                     )}
                   </div>
-                  <WaitlistActions id={entry.id} status={status} canManageStatus={canManageStatus} />
+                  <WaitlistActions id={entry.id} status={status} canManageStatus={canManageStatus} canResendDiscord={showDiscord && !discordAssigned} />
                 </div>
               );
             })}

@@ -34,6 +34,7 @@ export { onPaymentJobCreated, onPaidRidePromotionSettlement, onAuthorizationRele
 export { onDriverPublicProfileProjection } from "./triggers/driverPublicProfileProjection";
 export { maintainScheduledRides } from "./triggers/scheduledRideJobs";
 export { onScheduledRideOpportunityCreated, onScheduledRideUpdated } from "./triggers/scheduledRideNotifications";
+export { discordBetaVerification, completeDiscordBetaVerification, revokeDiscordBetaRole } from "./triggers/discordBetaVerification";
 
 const VEHICLE_BODY_STYLES: readonly VehicleBodyStyle[] = [
   "sedan",
