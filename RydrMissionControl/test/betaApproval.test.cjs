@@ -1,10 +1,42 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const Module=require('node:module');
 const ts=require('typescript');
 require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,f);
 const {betaApprovedTemplate}=require('../src/services/notifications/templates/betaApproved.ts');
+const load=Module._load;
+let NotificationService;
+try {
+ Module._load=function(id,parent,...args){
+  if(id==='server-only'||id==='./EmailService')return {};
+  return load.call(this,id,parent,...args);
+ };
+ ({NotificationService}=require('../src/services/notifications/NotificationService.ts'));
+} finally {
+ Module._load=load;
+}
+const appStoreUrl='https://apps.apple.com/us/app/testflight/id899247664';
 const links={riderTestFlightUrl:'https://testflight.apple.com/join/m7YMYqCn',driverTestFlightUrl:'https://testflight.apple.com/join/vGTnKeBV',discordInviteUrl:'https://discord.gg/nhFwpADkD7',discordChannelUrl:'https://discord.com/channels/1521954500498165840/1530594332778954923'};
+function captureEmail(){
+ const sent=[];
+ const notifications=new NotificationService({sendEmail:async (email)=>{
+  sent.push(email);
+  return {ok:true,id:'test-message'};
+ }});
+ return {sent,notifications};
+}
+test('signup confirmation links to Apple TestFlight while the request is pending',async()=>{
+ const {sent,notifications}=captureEmail();
+ await notifications.sendWaitlistConfirmation({to:'tester@example.com',firstName:'Jordan'});
+ assert.equal(sent.length,1);
+ for(const content of [sent[0].html,sent[0].text]){
+  assert.ok(content.includes(appStoreUrl));
+  assert.match(content,/pending review/i);
+  assert.doesNotMatch(content,/testflight\.apple\.com\/join\//);
+  assert.doesNotMatch(content,/discord\.gg/);
+ }
+});
 for(const role of ['rider','driver'])test(`${role} approval contains only the matching app and includes Discord join and support links`,()=>{
  const result=betaApprovedTemplate({...links,role,firstName:'<Tester>'});
  const own=role==='rider'?links.riderTestFlightUrl:links.driverTestFlightUrl;
@@ -12,4 +44,22 @@ for(const role of ['rider','driver'])test(`${role} approval contains only the ma
  for(const content of [result.html,result.text]){assert.ok(content.includes(own));assert.ok(!content.includes(other));assert.ok(content.includes(links.discordInviteUrl));assert.ok(content.includes(links.discordChannelUrl));}
  assert.ok(result.html.includes('&lt;Tester&gt;'));assert.ok(!result.html.includes('<Tester>'));
 });
-test('Discord alone is not treated as an available app download',()=>{const r=betaApprovedTemplate({role:'rider',discordInviteUrl:links.discordInviteUrl});assert.match(r.html,/send the TestFlight download link/);assert.doesNotMatch(r.html,/Use the button below to open TestFlight/);});
+test('both approval emails use the shared Rydr Live Beta Discord invite',async()=>{
+ const {sent,notifications}=captureEmail();
+ for(const role of ['rider','driver'])await notifications.sendBetaApproval({to:'tester@example.com',role});
+ assert.equal(sent.length,2);
+ for(const email of sent){
+  for(const content of [email.html,email.text]){
+   assert.ok(content.includes(links.discordInviteUrl));
+   assert.ok(content.includes(links.discordChannelUrl));
+   assert.match(content,/accept the invitation in TestFlight/);
+  }
+ }
+});
+test('Discord alone is not treated as an available app download',()=>{
+ const result=betaApprovedTemplate({role:'rider',discordInviteUrl:links.discordInviteUrl});
+ for(const content of [result.html,result.text]){
+  assert.match(content,/send the TestFlight download link/);
+  assert.doesNotMatch(content,/accept the invitation in TestFlight/);
+ }
+});

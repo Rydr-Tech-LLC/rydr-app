@@ -1,4 +1,7 @@
-import { escapeHtml, genericTemplate, paragraph, type EmailTemplateOutput } from "./genericTemplate";
+import { escapeHtml, genericTemplate, paragraph, primaryButton, type EmailTemplateOutput } from "./genericTemplate";
+
+const TESTFLIGHT_APP_STORE_URL = "https://apps.apple.com/us/app/testflight/id899247664";
+const testFlightInstructions = "While you wait, install Apple’s free TestFlight app from the App Store. If you’re approved, we’ll email you a link to install your Rydr beta app through TestFlight.";
 
 export interface WaitlistConfirmationTemplateInput {
   firstName?: string;
@@ -22,10 +25,12 @@ export function waitlistConfirmationTemplate({ firstName }: WaitlistConfirmation
         <tr>
           <td style="padding:18px 20px;">
             <p style="margin:0 0 6px;color:#111827;font-size:14px;line-height:1.5;font-weight:800;">Current status</p>
-            <p style="margin:0;color:#4b5563;font-size:14px;line-height:1.6;">Your request is pending review. No further action is needed right now.</p>
+            <p style="margin:0;color:#4b5563;font-size:14px;line-height:1.6;">Your request is pending review.</p>
           </td>
         </tr>
       </table>
+      ${paragraph(testFlightInstructions)}
+      ${primaryButton("Download TestFlight", TESTFLIGHT_APP_STORE_URL)}
       ${paragraph("We appreciate your interest in helping shape a safer, more intentional rideshare experience.")}
     `
   });
@@ -39,7 +44,10 @@ Thank you for joining the Rydr beta waitlist. We are currently preparing for an 
 
 Mission Control reviews each request before opening access. If your beta access is approved, we will send a separate email with your next steps.
 
-Current status: Pending review. No further action is needed right now.
+Current status: Pending review.
+
+${testFlightInstructions}
+Download TestFlight: ${TESTFLIGHT_APP_STORE_URL}
 
 We appreciate your interest in helping shape a safer, more intentional rideshare experience.
 
