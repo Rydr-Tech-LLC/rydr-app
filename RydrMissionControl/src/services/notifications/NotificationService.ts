@@ -64,14 +64,31 @@ export class NotificationService {
   }
 
   async sendWaitlistInternalAlert(input: WaitlistInternalAlertInput): Promise<NotificationResult> {
+    if (input.created) {
+      const subject = `New Rydr ${input.role} waitlist signup`;
+      const message = `A new ${input.role} joined the Rydr beta waitlist. Review the application in Mission Control.`;
+      const url = "https://rydr-app-missioncontrol.vercel.app/workspaces/live-beta/waitlist";
+      return this.toNotificationResult(await this.email.sendEmail({
+        to: ["khris.nunnally@rydr-go.com", "support@rydr-go.com", "marketing@rydr-go.com"],
+        idempotencyKey: `waitlist-new/${input.applicationId}`,
+        subject,
+        html: genericTemplate({
+          title: subject,
+          previewText: message,
+          eyebrow: "Mission Control",
+          children: paragraph(message) + primaryButton("Review waitlist", url)
+        }),
+        text: `${message}\n\n${url}`
+      }));
+    }
+
     const recipient = waitlistInternalRecipient();
     if (!recipient) {
       return { ok: false, error: "Waitlist internal notification recipient is not configured." };
     }
 
     const fullName = `${input.firstName} ${input.lastName}`.trim();
-    const action = input.created ? "New" : "Updated";
-    const subject = `${action} Rydr beta waitlist signup: ${fullName}`;
+    const subject = `Updated Rydr beta waitlist signup: ${fullName}`;
     const details = [
       ["Name", fullName],
       ["Email", input.email],

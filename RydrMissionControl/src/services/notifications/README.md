@@ -37,7 +37,9 @@ TESTFLIGHT_RIDER_URL=
 TESTFLIGHT_DRIVER_URL=
 ```
 
-`WAITLIST_INTERNAL_NOTIFY_EMAIL` defaults to `support@rydr-go.com`. The signup confirmation links to Apple's TestFlight app in the App Store. Approval emails use the matching Rydr TestFlight link, with defaults for both apps, and share the Rydr Live Beta Discord invite defined in `NotificationService.ts`.
+New rider and driver applications notify khris.nunnally@rydr-go.com, support@rydr-go.com and marketing@rydr-go.com with the role and a Mission Control link. The application ID keys retries.
+
+For updates to pending applications, `WAITLIST_INTERNAL_NOTIFY_EMAIL` defaults to `support@rydr-go.com`. The signup confirmation links to Apple's TestFlight app in the App Store. Approval emails use the matching Rydr TestFlight link, with defaults for both apps, and share the Rydr Live Beta Discord invite defined in `NotificationService.ts`.
 
 ## Sending A Notification
 

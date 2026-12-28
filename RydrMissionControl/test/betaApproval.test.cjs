@@ -77,3 +77,22 @@ test('Discord alone is not treated as an available app download',()=>{
   assert.doesNotMatch(content,/accept the invitation in TestFlight/);
  }
 });
+
+test('new waitlist alerts go to the team without applicant contact details', async () => {
+  const {sent, notifications} = captureEmail();
+  for (const role of ['rider', 'driver']) {
+    const input = {created:true, role, applicationId:role+'123', firstName:'Jordan',
+      lastName:'Smith', email:'applicant@example.org', phoneNumber:'4045550100', source:'website'};
+    const result = await notifications.sendWaitlistInternalAlert(input);
+    assert.equal(result.providerMessageId, 'test-message');
+    const mail = sent.at(-1);
+    assert.deepEqual(mail.to, ['khris.nunnally@rydr-go.com','support@rydr-go.com','marketing@rydr-go.com']);
+    assert.equal(mail.idempotencyKey, 'waitlist-new/'+input.applicationId);
+    assert.ok(mail.subject.includes(role));
+    for (const body of [mail.text,mail.html]) assert.ok(body.includes('/workspaces/live-beta/waitlist'));
+    assert.doesNotMatch(JSON.stringify(mail), /Jordan|applicant@example|4045550100/);
+    await notifications.sendWaitlistInternalAlert({...input, created:false});
+    assert.equal(sent.at(-1).to, process.env.WAITLIST_INTERNAL_NOTIFY_EMAIL?.trim() || 'support@rydr-go.com');
+  }
+  assert.equal(sent.length, 4);
+});
