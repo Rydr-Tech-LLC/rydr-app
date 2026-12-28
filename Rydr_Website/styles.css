@@ -1072,12 +1072,12 @@ fieldset input {
 
 .path-phone-cash img {
   /* Straighten the angled handset within the wider marketplace artwork. */
-  width: 447%;
+  width: 425%;
   height: 127%;
-  left: -123%;
+  left: -118%;
   top: -6%;
   transform-origin: 38.7% 44%;
-  transform: skew(-8deg, 3deg);
+  transform: perspective(600px) rotateY(-4.5deg) skew(-8.65deg, 4deg);
 }
 
 .path-card:hover .path-phone {
