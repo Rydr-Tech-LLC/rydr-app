@@ -3083,3 +3083,24 @@ fieldset input {
 .phone-theater .phone-frame.primary {
   right: 19.5%;
 }
+
+/* Keep only the dashboard's built-in bezel, excluding the surrounding capture. */
+#driver-dashboard .driver-product-art {
+  justify-self: center;
+  width: min(100%, 350px);
+  aspect-ratio: 350 / 739;
+  overflow: hidden;
+  border-radius: 16% / 7.6%;
+  background: #111;
+  box-shadow: 0 24px 54px rgba(12, 16, 28, 0.2);
+}
+
+#driver-dashboard .driver-product-art img {
+  position: absolute;
+  width: 108.86%;
+  max-width: none;
+  left: -3.71%;
+  top: -1.35%;
+  border-radius: 0;
+  box-shadow: none;
+}
