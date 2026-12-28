@@ -3029,3 +3029,23 @@ fieldset input {
     display: none;
   }
 }
+
+/* Crop the screenshot rims inside the landing page's animated frames. */
+.phone-theater .phone-frame:is(.primary, .secondary) img {
+  transform: scale(1.1, 1.055);
+}
+
+.phone-theater .floating-card {
+  background: rgba(20, 23, 34, 0.82);
+}
+
+@media (min-width: 981px) {
+  .phone-theater {
+    width: min(46vw, 730px);
+  }
+
+  .phone-theater .phone-frame.secondary {
+    right: 39%;
+    width: min(37%, 270px);
+  }
+}
