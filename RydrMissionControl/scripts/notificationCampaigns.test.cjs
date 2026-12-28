@@ -19,17 +19,17 @@ const policy = load('lib/notificationCampaigns.ts', {
   'server-only': {}, './firebaseAdmin': { getControlDb: () => db },
   'firebase-admin/firestore': { FieldValue: { serverTimestamp: () => 'now' }, Timestamp: { fromDate: d => d } }
 });
-test('9 AM Eastern beta dates account for the November DST transition', () => {
+test('January 2027 beta reminders and launch run at 9 AM Eastern', () => {
   const times = policy.betaSchedule.map(row => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(row.at)));
   assert.deepEqual(times, ['9:00 AM', '9:00 AM', '9:00 AM']);
-  assert.deepEqual(policy.betaSchedule.map(row => row.at.slice(0, 10)), ['2026-10-27', '2026-10-29', '2026-11-01']);
+  assert.deepEqual(policy.betaSchedule.map(row => row.at.slice(0, 10)), ['2027-01-06', '2027-01-08', '2027-01-11']);
 });
 test('beta seed creates six audience-specific announcements and preserves cancellation', async () => {
   await policy.seedBetaSchedule('admin'); assert.equal(records.size, 6);
-  const rider = records.get('live-beta-2026-launch-rider'); const driver = records.get('live-beta-2026-launch-driver');
+  const rider = records.get('live-beta-2027-01-11-launch-rider'); const driver = records.get('live-beta-2027-01-11-launch-driver');
   assert.match(rider.body, /first ride/); assert.match(driver.body, /Go online/);
   rider.status = 'cancelled'; await policy.seedBetaSchedule('admin');
-  assert.equal(records.size, 6); assert.equal(records.get('live-beta-2026-launch-rider').status, 'cancelled');
+  assert.equal(records.size, 6); assert.equal(records.get('live-beta-2027-01-11-launch-rider').status, 'cancelled');
 });
 test('validation rejects empty, oversized, invalid audience, past and timezone-free requests', () => {
   const valid = { title: 'Beta', body: 'Hello', audience: 'rider', sendAt: '2099-11-01T09:00:00-05:00' };

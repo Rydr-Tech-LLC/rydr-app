@@ -55,7 +55,7 @@ export default function Notifications() {
   const scheduled = campaigns.filter(item => ["scheduled", "sending"].includes(item.status)).length;
   const sent = campaigns.reduce((sum, item) => sum + (item.counts?.sent ?? 0) + (item.counts?.partial ?? 0), 0);
   const failed = campaigns.reduce((sum, item) => sum + (item.counts?.failed ?? 0) + (item.counts?.unknown ?? 0), 0);
-  const betaCount = campaigns.filter(item => item.id.startsWith("live-beta-2026-")).length;
+  const betaCount = campaigns.filter(item => item.id.startsWith("live-beta-2027-01-11-")).length;
   const visible = campaigns.filter(item => (filter === "all" || item.audience === filter) && `${item.title} ${item.body}`.toLowerCase().includes(search.toLowerCase()));
   const input = "mt-2 w-full border border-line px-3 py-2.5 text-sm text-ink";
   const action = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition disabled:opacity-50";
@@ -72,7 +72,7 @@ export default function Notifications() {
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4"><StatCard label="Announcements" value={loading ? "—" : campaigns.length} /><StatCard label="Scheduled or sending" value={loading ? "—" : scheduled} /><StatCard label="Push accepted by provider" value={loading ? "—" : sent} tone="good" /><StatCard label="Delivery issues" value={loading ? "—" : failed} tone={failed ? "warning" : "default"} /></div>
     <section className="mc-panel !p-0 overflow-hidden" aria-labelledby="beta-heading">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line bg-gradient-to-r from-rose-50 via-white to-violet-50 p-5 sm:p-6">
-        <div><p className="mc-eyebrow">Launch campaign</p><h2 id="beta-heading" className="mt-1 text-lg font-semibold text-ink">Live Beta starts November 1</h2><p className="mt-1 text-sm text-muted">9 AM Eastern · Both audiences · Tailored launch messages</p></div>
+        <div><p className="mc-eyebrow">Launch campaign</p><h2 id="beta-heading" className="mt-1 text-lg font-semibold text-ink">Live Beta starts January 11, 2027</h2><p className="mt-1 text-sm text-muted">9 AM Eastern · Both audiences · Tailored launch messages</p></div>
         <button disabled={busy || loading || betaCount === 6} onClick={() => void save({ action: "seedBeta" })} className={`${action} ${betaCount === 6 ? "border border-emerald-200 bg-emerald-50 text-emerald-800" : "bg-ink text-white"}`}>{betaCount === 6 ? <CheckCircle2 size={16} /> : <CalendarDays size={16} />}{betaCount === 6 ? "6 announcements saved" : "Schedule beta campaign"}</button>
       </div>
       <div className="grid gap-5 p-5 sm:grid-cols-3 sm:p-6">{milestones.map((milestone, index) => <div key={milestone.key} className="flex min-w-0 gap-3"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-50 to-violet-100 text-fuchsia-700"><span className="text-sm font-bold">0{index + 1}</span></div><div><p className="text-[10px] font-bold tracking-widest text-fuchsia-700">{milestone.date} · 9 AM ET</p><h3 className="mt-1 font-semibold text-ink">{milestone.title}</h3><p className="mt-1 text-xs leading-5 text-muted">{milestone.description}</p></div></div>)}</div>

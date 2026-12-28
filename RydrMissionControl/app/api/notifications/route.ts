@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     let targetId: string;
     if (body?.action === "seedBeta") {
       await seedBetaSchedule(session.uid);
-      targetId = "live-beta-2026";
+      targetId = "live-beta-2027-01-11";
     } else if (body?.action === "cancel") {
       if (typeof body.id !== "string" || !/^[\w-]{1,128}$/.test(body.id)) throw new Error("Invalid announcement.");
       targetId = body.id;

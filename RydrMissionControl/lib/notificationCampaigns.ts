@@ -4,16 +4,16 @@ import { getControlDb } from "./firebaseAdmin";
 
 export const CAMPAIGNS = "notificationCampaigns";
 export const betaSchedule = [
-  { key: "five-days", at: "2026-10-27T13:00:00Z", title: "Live Beta starts in 5 days", rider: "Rydr Live Beta starts November 1 at 9 AM Eastern. Get ready to help shape a new way to rideshare!", driver: "Rydr Live Beta starts November 1 at 9 AM Eastern. Get ready to drive and help shape a new way to rideshare!" },
-  { key: "three-days", at: "2026-10-29T13:00:00Z", title: "Get ready: Live Beta in 3 days", rider: "We're almost ready! Rydr Live Beta starts November 1 at 9 AM Eastern. Take real rides and share your feedback.", driver: "We're almost ready! Rydr Live Beta starts November 1 at 9 AM Eastern. Check your driver setup and get ready to go online." },
-  { key: "launch", at: "2026-11-01T14:00:00Z", title: "Rydr Live Beta is now live!", rider: "Take your first ride today! Share your feedback and help shape Rydr. Limited beta service is available.", driver: "Go online and take your first beta trip today! Share your feedback and help shape Rydr. Limited beta service is available." }
+  { key: "five-days", at: "2027-01-06T14:00:00Z", title: "Live Beta starts in 5 days", rider: "Rydr Live Beta starts January 11, 2027 at 9 AM Eastern. Get ready to help shape a new way to rideshare!", driver: "Rydr Live Beta starts January 11, 2027 at 9 AM Eastern. Get ready to drive and help shape a new way to rideshare!" },
+  { key: "three-days", at: "2027-01-08T14:00:00Z", title: "Get ready: Live Beta in 3 days", rider: "We're almost ready! Rydr Live Beta starts January 11, 2027 at 9 AM Eastern. Take real rides and share your feedback.", driver: "We're almost ready! Rydr Live Beta starts January 11, 2027 at 9 AM Eastern. Check your driver setup and get ready to go online." },
+  { key: "launch", at: "2027-01-11T14:00:00Z", title: "Rydr Live Beta is now live!", rider: "Take your first ride today! Share your feedback and help shape Rydr. Limited beta service is available.", driver: "Go online and take your first beta trip today! Share your feedback and help shape Rydr. Limited beta service is available." }
 ] as const;
 
 export async function seedBetaSchedule(uid: string) {
   const adminDb = getControlDb();
   await adminDb.runTransaction(async tx => {
     const rows = betaSchedule.flatMap(item => (["rider", "driver"] as const).map(audience => ({
-      id: `live-beta-2026-${item.key}-${audience}`, audience, item
+      id: `live-beta-2027-01-11-${item.key}-${audience}`, audience, item
     })));
     const snapshots = await Promise.all(rows.map(row => tx.get(adminDb.collection(CAMPAIGNS).doc(row.id))));
     rows.forEach((row, i) => {

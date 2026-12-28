@@ -2,13 +2,13 @@
 
 `/workspaces/live-beta/notifications` is admin-only. Notifications uses the existing central control database and push service, preserving registered devices and saved campaigns. Test-workspace access redirects to Live Beta and the API rejects Test-workspace delivery requests. The page supports Send now (queued for the next minute), scheduled announcements, a six-message Live Beta preset, cancellation, and delivery history. Existing iOS push registration is used; no iOS sources are changed by this feature.
 
-## November 2026 beta
+## January 2027 beta
 
 | Announcement | America/New_York | UTC | Audiences |
 | --- | --- | --- | --- |
-| Five days | October 27, 9 AM | 13:00Z | Rider and driver |
-| Three days | October 29, 9 AM | 13:00Z | Rider and driver |
-| Launch | November 1, 9 AM | 14:00Z | Rider: take your first ride; driver: go online |
+| Five days | January 6, 9 AM | 14:00Z | Rider and driver |
+| Three days | January 8, 9 AM | 14:00Z | Rider and driver |
+| Launch | January 11, 2027, 9 AM | 14:00Z | Rider: take your first ride; driver: go online |
 
 The preset is idempotent: its six fixed document IDs are created only if absent. Existing completed or cancelled announcements are never reset. Preset creation does not enable ride service or change approval status.
 
