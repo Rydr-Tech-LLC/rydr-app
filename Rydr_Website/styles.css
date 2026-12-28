@@ -3084,7 +3084,8 @@ fieldset input {
   right: 19.5%;
 }
 
-/* Keep only the dashboard's built-in bezel, excluding the surrounding capture. */
+/* Keep only each phone’s built-in bezel, excluding the surrounding capture. */
+#driver-choice .rider-product-art,
 #driver-dashboard .driver-product-art {
   justify-self: center;
   width: min(100%, 350px);
@@ -3095,6 +3096,7 @@ fieldset input {
   box-shadow: 0 24px 54px rgba(12, 16, 28, 0.2);
 }
 
+#driver-choice .rider-product-art img,
 #driver-dashboard .driver-product-art img {
   position: absolute;
   width: 108.86%;
@@ -3103,4 +3105,10 @@ fieldset input {
   top: -1.35%;
   border-radius: 0;
   box-shadow: none;
+}
+
+#driver-choice .rider-product-art img {
+  width: 110%;
+  left: -4.14%;
+  top: -3.25%;
 }
