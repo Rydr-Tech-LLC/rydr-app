@@ -1043,18 +1043,45 @@ fieldset input {
   opacity: 1;
 }
 
-.home-pathways .path-card > img {
+.path-phone {
   position: relative;
-  z-index: 1;
-  min-height: 300px;
-  border-radius: 16px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
-  transition: transform 260ms ease, filter 260ms ease;
+  justify-self: center;
+  align-self: start;
+  width: min(82%, 226px);
+  aspect-ratio: 0.49;
+  overflow: hidden;
+  border: 7px solid #111;
+  border-radius: 34px;
+  background: #111;
+  box-shadow: 0 12px 24px rgba(12, 16, 28, 0.16);
+  transition: transform 260ms ease;
 }
 
-.home-pathways .path-card:hover > img {
-  filter: saturate(1.05) contrast(1.02);
-  transform: scale(1.025);
+.path-phone img {
+  position: absolute;
+  max-width: none;
+  width: 119%;
+  height: 112%;
+  left: -9.5%;
+  top: -6%;
+}
+
+.path-phone-driver img {
+  top: -2%;
+}
+
+.path-phone-cash img {
+  /* Straighten the angled handset within the wider marketplace artwork. */
+  width: 425%;
+  height: 127%;
+  left: -118%;
+  top: -6%;
+  transform-origin: 38.7% 44%;
+  transform: perspective(600px) rotateY(-4.5deg) skew(-8.65deg, 4deg);
+}
+
+.path-card:hover .path-phone {
+  transform: translateY(-3px);
 }
 
 .home-pathways .feature-card {
@@ -1062,7 +1089,7 @@ fieldset input {
   z-index: 2;
   margin-top: 0;
   border-radius: 16px;
-  transform: translateY(-18px);
+  transform: none;
 }
 
 .page-hero {
@@ -2789,11 +2816,11 @@ fieldset input {
   color: #176dc7;
 }
 
-.ride-type-cards .prestine-card {
+.ride-type-cards .pristine-card {
   background: linear-gradient(135deg, rgba(216, 166, 63, 0.16), transparent 58%), #fff;
 }
 
-.ride-type-cards .prestine-card span {
+.ride-type-cards .pristine-card span {
   color: #b98217;
 }
 
@@ -3028,4 +3055,60 @@ fieldset input {
   .hero:not(.page-hero) .phone-frame.tertiary {
     display: none;
   }
+}
+
+/* Crop the screenshot rims inside the landing page's animated frames. */
+.phone-theater .phone-frame:is(.primary, .secondary) img {
+  transform: scale(1.1, 1.055);
+}
+
+.phone-theater .floating-card {
+  background: rgba(20, 23, 34, 0.82);
+}
+
+@media (min-width: 981px) {
+  .phone-theater {
+    width: min(46vw, 730px);
+  }
+
+  .phone-theater .phone-frame.secondary {
+    right: 39%;
+  }
+}
+
+.phone-theater .phone-frame {
+  width: min(39%, 270px);
+}
+
+.phone-theater .phone-frame.primary {
+  right: 19.5%;
+}
+
+/* Keep only each phone’s built-in bezel, excluding the surrounding capture. */
+#driver-choice .rider-product-art,
+#driver-dashboard .driver-product-art {
+  justify-self: center;
+  width: min(100%, 350px);
+  aspect-ratio: 350 / 739;
+  overflow: hidden;
+  border-radius: 16% / 7.6%;
+  background: #111;
+  box-shadow: 0 24px 54px rgba(12, 16, 28, 0.2);
+}
+
+#driver-choice .rider-product-art img,
+#driver-dashboard .driver-product-art img {
+  position: absolute;
+  width: 108.86%;
+  max-width: none;
+  left: -3.71%;
+  top: -1.35%;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+#driver-choice .rider-product-art img {
+  width: 110%;
+  left: -4.14%;
+  top: -3.25%;
 }
