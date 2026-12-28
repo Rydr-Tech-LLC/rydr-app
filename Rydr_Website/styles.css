@@ -3046,6 +3046,13 @@ fieldset input {
 
   .phone-theater .phone-frame.secondary {
     right: 39%;
-    width: min(37%, 270px);
   }
+}
+
+.phone-theater .phone-frame {
+  width: min(39%, 270px);
+}
+
+.phone-theater .phone-frame.primary {
+  right: 19.5%;
 }
