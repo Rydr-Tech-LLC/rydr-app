@@ -375,7 +375,13 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
                         backendDistanceMiles: Self.doubleValue(data["backendDistanceMiles"]),
                         backendDurationMinutes: Self.doubleValue(data["backendDurationMinutes"]),
                         proratedCancellationChargeCents: Self.intValue(data["proratedCancellationChargeCents"]),
-                        proratedCancellationDistanceMiles: Self.doubleValue(data["proratedCancellationDistanceMiles"])
+                        proratedCancellationDistanceMiles: Self.doubleValue(data["proratedCancellationDistanceMiles"]),
+                        stopChange: (data["stopChange"] as? [String: Any]).flatMap { change in
+                            let fields = change.filter { $0.key != "decidedAt" }
+                            guard let json = try? JSONSerialization.data(withJSONObject: fields) else { return nil }
+                            return try? JSONDecoder().decode(RideStopChange.self, from: json)
+                        },
+                        stopCoordinate: Self.coordinate(from: data["stopCoordinate"] ?? data["stopGeoPoint"])
                     )
                     continuation.yield(snapshot)
 
@@ -499,24 +505,41 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
         return outcome
     }
 
+    func quoteStop(rideId: String, name: String, coordinate: CLLocationCoordinate2D) async throws -> RideStopChange {
+        let data = try await sendRideCommand(rideId: rideId, path: "stops/quote", body: [
+            "name": name, "coordinate": ["latitude": coordinate.latitude, "longitude": coordinate.longitude]
+        ])
+        return try JSONDecoder().decode(RideStopChange.self, from: data)
+    }
+
+    func requestStop(rideId: String, quoteId: String) async throws -> RideStopChange {
+        let data = try await sendRideCommand(rideId: rideId, path: "stops/request", body: ["quoteId": quoteId])
+        return try JSONDecoder().decode(RideStopChange.self, from: data)
+    }
+
     private func sendRideTransition(rideId: String, action: String, reason: String) async throws -> BackendRideFinancialOutcome? {
+        let data = try await sendRideCommand(rideId: rideId, path: "transition", body: ["action": action, "reason": reason, "requestId": UUID().uuidString])
+        return try JSONDecoder().decode(RideTransitionPayload.self, from: data).outcome
+    }
+
+    private func sendRideCommand(rideId: String, path: String, body: [String: Any]) async throws -> Data {
         guard let user = RydrWorkspace.auth.currentUser else { throw RideDispatchError.notSignedIn }
         guard let rawBase = Bundle.main.object(forInfoDictionaryKey: "RYDR_BACKEND_BASE_URL") as? String,
               let base = URL(string: rawBase),
-              let url = URL(string: "/rides/\(rideId)/transition", relativeTo: base) else { throw URLError(.badURL) }
+              let url = URL(string: "/rides/\(rideId)/\(path)", relativeTo: base) else { throw URLError(.badURL) }
         let token = try await user.getIDToken()
         var request = RydrWorkspace.urlRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(try await appCheckToken(), forHTTPHeaderField: "X-Firebase-AppCheck")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["action": action, "reason": reason, "requestId": UUID().uuidString])
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            throw NSError(domain: "RydrRideBackend", code: (response as? HTTPURLResponse)?.statusCode ?? -1, userInfo: [NSLocalizedDescriptionKey: payload?["error"] as? String ?? "Ride cancellation failed."])
+            throw NSError(domain: "RydrRideBackend", code: (response as? HTTPURLResponse)?.statusCode ?? -1, userInfo: [NSLocalizedDescriptionKey: payload?["error"] as? String ?? "The ride could not be updated."])
         }
-        return try JSONDecoder().decode(RideTransitionPayload.self, from: data).outcome
+        return data
     }
 
     private struct RideTransitionPayload: Decodable {
@@ -565,7 +588,7 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
             return .enRouteToPickup
         case "arrived", "arrivedAtPickup", "waitingForRider":
             return .waitingForRider
-        case "inProgress", "navigatingToStop", "arrivedAtStop", "waitingAtStop":
+        case "inProgress", "navigatingToStop", "arrivedAtStop", "waitingAtStop", "navigatingToDropoff":
             return .enRouteToDropoff
         case "completed":
             return .completed

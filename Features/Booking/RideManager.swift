@@ -308,6 +308,18 @@ struct BackendRideFinancialOutcome: Codable, Equatable {
     }
 }
 
+struct RideStopChange: Decodable, Equatable, Sendable {
+    let id: String
+    let name: String
+    let status: String?
+    let riderAdjustmentCents: Int
+    let estimatedRiderTotalCents: Int
+    let addedSeconds: Double
+    let expiresAtMs: Double
+
+    var expiresAt: Date { Date(timeIntervalSince1970: expiresAtMs / 1_000) }
+}
+
 struct RideLifecycleSnapshot {
     let status: Ride.Status?
     let rawStatus: String?
@@ -322,6 +334,8 @@ struct RideLifecycleSnapshot {
     let backendDurationMinutes: Double?
     let proratedCancellationChargeCents: Int?
     let proratedCancellationDistanceMiles: Double?
+    var stopChange: RideStopChange? = nil
+    var stopCoordinate: CLLocationCoordinate2D? = nil
 }
 
 struct RideRecoverySnapshot {
@@ -392,10 +406,18 @@ protocol RideService: AnyObject, Sendable {
     func driverLocationStream(rideId: String) -> AsyncStream<CLLocationCoordinate2D>
     func cancelRide(rideId: String, mode: RideCancellationMode) async throws -> BackendRideFinancialOutcome?
     func cancelMidRide(rideId: String) async throws -> BackendRideFinancialOutcome
+    func quoteStop(rideId: String, name: String, coordinate: CLLocationCoordinate2D) async throws -> RideStopChange
+    func requestStop(rideId: String, quoteId: String) async throws -> RideStopChange
 }
 
 extension RideService {
     func setRequestedStop(name: String?, coordinate: CLLocationCoordinate2D?) {}
+    func quoteStop(rideId: String, name: String, coordinate: CLLocationCoordinate2D) async throws -> RideStopChange {
+        throw URLError(.unsupportedURL)
+    }
+    func requestStop(rideId: String, quoteId: String) async throws -> RideStopChange {
+        throw URLError(.unsupportedURL)
+    }
 }
 
 // MARK: - Manager (rider app)
@@ -415,7 +437,35 @@ final class RideManager: ObservableObject {
     var selectionRideType: String { cachedRideType }
     @Published var availableDrivers: [Driver] = []
     @Published var selectedDriver: Driver?
-    @Published var currentRide: Ride?
+    @Published var currentRide: Ride? {
+        didSet {
+            if oldValue?.id != currentRide?.id {
+                stopChange = nil
+                tripStopCoordinate = nil
+                tripNavigationStatus = nil
+            }
+        }
+    }
+    @Published private(set) var stopChange: RideStopChange?
+    @Published private(set) var tripStopCoordinate: CLLocationCoordinate2D?
+    @Published private(set) var tripNavigationStatus: String?
+
+    var isAtOrHeadingToStop: Bool {
+        ["navigatingToStop", "arrivedAtStop", "waitingAtStop"].contains(tripNavigationStatus ?? "")
+    }
+
+    func quoteStop(name: String, coordinate: CLLocationCoordinate2D) async throws -> RideStopChange {
+        guard let ride = currentRide, ride.status == .enRouteToDropoff,
+              let rideId = currentServiceRideId else { throw URLError(.resourceUnavailable) }
+        return try await rideService.quoteStop(rideId: rideId, name: name, coordinate: coordinate)
+    }
+
+    func requestStop(_ quote: RideStopChange) async throws {
+        guard let ride = currentRide, ride.status == .enRouteToDropoff,
+              let rideId = currentServiceRideId else { throw URLError(.resourceUnavailable) }
+        let offer = try await rideService.requestStop(rideId: rideId, quoteId: quote.id)
+        if currentRide?.id == ride.id, stopChange?.id != offer.id { stopChange = offer }
+    }
     @Published var lastReceipt: Receipt?
     @Published var history: [Receipt] = []
     @Published var isLoadingDrivers = false
@@ -1329,6 +1379,13 @@ final class RideManager: ObservableObject {
 
     private func applyLifecycleSnapshot(_ snapshot: RideLifecycleSnapshot) {
         guard currentRide != nil else { return }
+
+        stopChange = snapshot.stopChange
+        tripStopCoordinate = snapshot.stopCoordinate
+        tripNavigationStatus = snapshot.rawStatus
+        if let stop = snapshot.stopChange, stop.status == "accepted" {
+            currentRide?.fare = Double(stop.estimatedRiderTotalCents) / 100
+        }
 
         if let outcome = snapshot.financialOutcome {
             currentRide?.fare = Double(outcome.finalRiderChargeCents) / 100.0
