@@ -137,3 +137,80 @@ test("sessions rank by saved rider preference and canonical driver disclosures",
   assert.ok(reads.includes('riders/authenticated-rider/ridePreferences/current'));
   assert.deepEqual(writes[0].candidateIds,['b','a']);
 });
+
+const { quickMatchCandidate } = require("../src/services/rideMatchService");
+const option = (price, seconds) => ({
+  estimatedRiderTotalCents: price,
+  pickupEstimate: seconds == null ? null : { durationSeconds: seconds }
+});
+
+test("Quick Match considers quotes beyond the three cards and includes exactly ten minutes", () => {
+  const best = option(1010, 600);
+  assert.equal(quickMatchCandidate([option(2000, 30), option(1300, 400), option(1900, 310), best]), best);
+});
+
+test("Quick Match above ten minutes selects fastest pickup, even if another cheaper ride is within ten", () => {
+  const fastest = option(2200, 100);
+  assert.equal(quickMatchCandidate([option(900, 601), option(1200, 300), fastest]), fastest);
+  assert.equal(quickMatchCandidate([option(900, 900), option(1200, 700)]).estimatedRiderTotalCents, 1200);
+});
+
+test("Quick Match skips missing ETAs and breaks fare ties by pickup time", () => {
+  const winner = option(1200, 100);
+  assert.equal(quickMatchCandidate([option(800, null), option(1200, 500), winner]), winner);
+  assert.equal(quickMatchCandidate([option(100, null)]), undefined);
+  assert.equal(quickMatchCandidate([]), undefined);
+});
+
+test("manual choice presents at most three drivers by pickup time, regardless of fare", () => {
+  const { closestDrivers } = require("../src/services/rideMatchService");
+  const pool = Array.from({length:20}, (_, i) => option(100+i, 600-i));
+  assert.deepEqual(closestDrivers(pool), [pool[19], pool[18], pool[17]]);
+  assert.deepEqual(closestDrivers([option(300,null),pool[0]]),[pool[0],option(300,null)]);
+});
+
+test("match sessions expose only the chosen quote and rerank after a driver cancellation", async () => {
+  const { createRideMatchSession } = require("../src/services/rideMatchService");
+  const ids = ["a","b","c","d"];
+  const records = {"platformConfig/stripeRuntime": {mode:"test",status:"ready"}};
+  ids.forEach((id,i) => {
+    records["drivers/"+id] = {
+      driverSignupCompleted:true, isApproved:true, accountStatus:"active", rateCardUpdatedAt:{seconds:1},
+      tierRates:{go:{minimumFare:20-i,perMile:1,perMinute:0.28}}
+    };
+    records["publicDriverProfiles/"+id] = {
+      isOnline:true, standardDispatchEnabled:true, eligibleRideTypes:["Rydr Go"],
+      approximateLocation:{lat:33.751+i/1000,lng:-84.39}
+    };
+    records["driver_status/"+id] = {
+      isOnline:true, availabilityStatus:"available", presenceExpiresAt:{seconds:4000000000}
+    };
+  });
+  let stored;
+  const collection = path => ({
+    where(){return this;}, limit(){return this;},
+    async get(){return {docs:path==="publicDriverProfiles" ? await db.getAll(...ids.map(id=>this.doc(id))) : []};},
+    doc(id="session"){
+      const key = path+"/"+id;
+      return {id, collection:name=>collection(key+"/"+name),
+        async get(){return {id,exists:!!records[key],data:()=>records[key]};},
+        async create(value){stored=value;}};
+    }
+  });
+  const db = {collection,getAll:(...refs)=>Promise.all(refs.map(ref=>ref.get()))};
+  let times = [30,90,200,600];
+  const match = (matchMode,excludedDriverIds=[]) => createRideMatchSession({
+    riderId:"rider", db,
+    payload:{matchMode,excludedDriverIds,rideType:"Rydr Go",pickupCoordinate:{lat:33.75,lng:-84.39},
+      dropoffCoordinate:{lat:33.8,lng:-84.3}},
+    routeProvider:async ({origin})=>({route:{distanceMeters:2000,
+      durationSeconds:times[Math.round((origin.latitude-33.751)*1000)] ?? 300}})
+  });
+  assert.deepEqual((await match("manual")).candidates.map(c=>c.driverId),["a","b","c"]);
+  assert.deepEqual((await match("quick")).candidates.map(c=>c.driverId),["d"]);
+  assert.deepEqual(stored.candidateIds,["d"]);
+  times = [200,90,601,120];
+  assert.deepEqual((await match("quick",["d"])).candidates.map(c=>c.driverId),["b"]);
+  assert.deepEqual(stored.candidateIds,["b"]);
+  assert.equal((await match(undefined)).candidates.length,4);
+});

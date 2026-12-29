@@ -15,9 +15,6 @@ struct DriverSelectionView: View {
     @ObservedObject var rideManager: RideManager
 
     let rideType: String
-    let pickup: String
-    let dropoff: String
-    let region: MKCoordinateRegion
     let estimate: RideEstimate
     let onAccepted: () -> Void
     let onClose: () -> Void
@@ -42,17 +39,28 @@ struct DriverSelectionView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.top, 8)
 
-                    HStack(spacing: 8) {
-                        Image(systemName: "hand.draw.fill")
-                            .foregroundStyle(rideGradient)
-                        Text("Swipe")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(rideGradient)
-                        Text("to view nearby drivers")
+                    if rideManager.isQuickMatch {
+                        Text(rideManager.quickMatchMessage)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                            .padding(.horizontal)
+                    } else {
+                        HStack(spacing: 8) {
+                            Image(systemName: "hand.draw.fill")
+                                .foregroundStyle(rideGradient)
+                            Text("Swipe")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(rideGradient)
+                            Text("to compare drivers")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal)
                     }
-                    .padding(.horizontal)
+
+                    if let error = rideManager.rideRequestErrorMessage, !rideManager.availableDrivers.isEmpty {
+                        Text(error).font(.footnote).foregroundStyle(.red).padding(.horizontal)
+                    }
 
                     if rideManager.isLoadingDrivers {
                         TabView {
@@ -79,13 +87,7 @@ struct DriverSelectionView: View {
                         .indexViewStyle(.page(backgroundDisplayMode: .interactive))
                     } else if rideManager.availableDrivers.isEmpty {
                         EmptyDriverState(message: rideManager.rideRequestErrorMessage ?? "No nearby drivers are available right now.") {
-                            rideManager.requestDrivers(
-                                pickup: pickup,
-                                dropoff: dropoff,
-                                rideType: rideType,
-                                near: region.center,
-                                estimate: estimate
-                            )
+                            rideManager.retryDriverSearch()
                         }
                         .padding(.horizontal)
                     } else {
@@ -110,17 +112,20 @@ struct DriverSelectionView: View {
                 }
 
                 // Decline banner
-                if showUnavailableBanner {
+                if showUnavailableBanner && !rideManager.isQuickMatch {
                     UnavailableBanner(text: "Looks like the driver isn’t available. Let’s find you another driver!")
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .padding(.top, 8)
                 }
             }
-            .navigationTitle("Nearby Drivers")
+            .navigationTitle(rideManager.isQuickMatch ? "Quick Match" : "Choose My Driver")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: onClose) {
+                    Button {
+                        rideManager.stopUnconfirmedSearch()
+                        onClose()
+                    } label: {
                         Image(systemName: "xmark")
                             .font(.headline.weight(.bold))
                     }
@@ -128,7 +133,7 @@ struct DriverSelectionView: View {
             }
         }
         // React to RideManager state to drive overlay + transitions
-        .onChange(of: rideManager.state, initial: false) { _, newState in
+        .onChange(of: rideManager.state, initial: true) { _, newState in
             switch newState {
             case .awaitingDriver:
                 withAnimation { showConnecting = true }
@@ -412,7 +417,7 @@ private struct DriverCard: View {
             .foregroundStyle(.secondary)
 
             Button(action: onConfirm) {
-                Text("Confirm \(rideTypeDisplay) with \(driver.name)")
+                Text(rideManager.isQuickMatch ? "Confirm \(rideTypeDisplay) Quick Match" : "Confirm \(rideTypeDisplay) with \(driver.name)")
                     .font(.headline.weight(.bold))
                     .frame(maxWidth: .infinity)
             }

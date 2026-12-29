@@ -187,25 +187,20 @@ struct BookingView: View {
             }
         }
         // 🔹 Present driver selection (RideManager-powered)
-        .sheet(isPresented: $showDriverSheet) {
-            if let routeEstimate {
-                DriverSelectionView(
-                    rideManager: rideManager,
-                    rideType: rideType,
-                    pickup: pickupText,
-                    dropoff: dropoffText,
-                    region: region,
-                    estimate: routeEstimate,
-                    onAccepted: {
-                        showDriverSheet = false
-                        showInProgress = true
-                    },
-                    onClose: {
-                        showDriverSheet = false
-                        releaseAppliedRydrBankCodeIfNeeded()
-                    }
-                )
-            }
+        .sheet(isPresented: $showDriverSheet, onDismiss: { rideManager.stopUnconfirmedSearch() }) {
+            DriverSelectionView(
+                rideManager: rideManager,
+                rideType: rideManager.selectionRideType,
+                estimate: rideManager.selectionEstimate,
+                onAccepted: {
+                    showDriverSheet = false
+                    showInProgress = true
+                },
+                onClose: {
+                    showDriverSheet = false
+                    releaseAppliedRydrBankCodeIfNeeded()
+                }
+            )
         }
         .sheet(isPresented: $showScheduleTime, onDismiss: {
             guard openScheduledReviewAfterDismiss else { return }
@@ -268,7 +263,7 @@ struct BookingView: View {
                 promoStatus = .idle
                 promoBookingId = UUID().uuidString
             }
-            if rideManager.state == .selecting {
+            if rideManager.state == .selecting || rideManager.state == .awaitingDriver {
                 DispatchQueue.main.async {
                     showDriverSheet = true
                 }
@@ -337,8 +332,8 @@ struct BookingView: View {
                         }
                         focusedField = .stop
                     },
-                    onRequest: {
-                        Task { await requestRide() }
+                    onRequest: { mode in
+                        Task { await requestRide(mode) }
                     }
                 )
                 .presentationDetents([.large])
@@ -386,6 +381,7 @@ struct BookingView: View {
             showInProgress = false
             presentDriverSelectionAfterDismissal()
         case .cancelled, .idle:
+            showDriverSheet = false
             showInProgress = false
         case .awaitingDriver, .completed:
             break
@@ -1151,29 +1147,9 @@ struct BookingView: View {
 
     private var requestRideSection: some View {
         VStack(spacing: 8) {
-            Button {
-                Task { await requestRide() }
-            } label: {
-                HStack {
-                    Image(systemName: bookingRideIcon)
-                        .font(.title3.weight(.semibold))
-                    Spacer()
-                    if isResolvingLocations {
-                        ProgressView()
-                            .tint(.white)
-                    } else {
-                        Text("Request \(rideType)")
-                            .font(.headline.weight(.bold))
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.headline.weight(.bold))
-                }
-                .frame(maxWidth: .infinity)
+            BookingChoices(rideType: rideType, enabled: canRequestRide) { mode in
+                Task { await requestRide(mode) }
             }
-            .buttonStyle(BookingGradientButtonStyle())
-            .disabled(!canRequestRide)
-            .opacity(canRequestRide ? 1 : 0.45)
 
             Button {
                 showScheduledList = true
@@ -1349,7 +1325,7 @@ struct BookingView: View {
     }
 
     @MainActor
-    private func requestRide() async {
+    private func requestRide(_ mode: RideBookingMode) async {
         let pickup = pickupText.trimmingCharacters(in: .whitespacesAndNewlines)
         let dropoff = dropoffText.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -1402,7 +1378,8 @@ struct BookingView: View {
             estimate: routeEstimate,
             riderVerified: session.verifiedBadge,
             stop: stopName.isEmpty ? nil : stopName,
-            stopCoordinate: resolvedStop
+            stopCoordinate: resolvedStop,
+            mode: mode
         )
         showDriverSheet = true
     }
@@ -1760,6 +1737,34 @@ private struct ShortcutTile: View {
     }
 }
 
+private struct BookingChoices: View {
+    let rideType: String
+    let enabled: Bool
+    let select: (RideBookingMode) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { select(.manual) } label: {
+                Text("Choose My Driver")
+                    .frame(maxWidth: .infinity)
+            }
+            .accessibilityHint("Compare nearby drivers for \(rideType).")
+            Button { select(.quick) } label: {
+                Text("Quick Match")
+                    .frame(maxWidth: .infinity)
+            }
+            .accessibilityHint("Review one driver and fare for \(rideType) before confirming.")
+        }
+        .font(.subheadline.bold())
+        .lineLimit(2)
+        .minimumScaleFactor(0.85)
+        .multilineTextAlignment(.center)
+        .buttonStyle(BookingGradientButtonStyle())
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+    }
+}
+
 private struct BookingGradientButtonStyle: ButtonStyle {
     @Environment(\.rydrRideGradient) private var rideGradient
     @Environment(\.rydrRideAccent) private var rideAccent
@@ -2009,7 +2014,7 @@ private struct RoutePreviewSheet: View {
     let canRequestRide: Bool
     let isResolving: Bool
     let onAddStop: () -> Void
-    let onRequest: () -> Void
+    let onRequest: (RideBookingMode) -> Void
 
     @State private var position: MapCameraPosition = .region(RydrMapDefaults.atlantaRegion)
 
@@ -2101,35 +2106,10 @@ private struct RoutePreviewSheet: View {
 
             riderProfileRow
 
-            Button {
+            BookingChoices(rideType: rideType, enabled: canRequestRide && !isResolving) { mode in
                 dismiss()
-                onRequest()
-            } label: {
-                HStack {
-                    Image(systemName: rideIcon)
-                        .font(.title3.weight(.semibold))
-                    Spacer()
-                    if isResolving {
-                        ProgressView()
-                            .tint(.white)
-                    } else {
-                        Text("Request \(rideType)")
-                            .font(.headline.weight(.bold))
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.headline.weight(.bold))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 18)
-                .frame(height: 58)
-                .background(rideGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .shadow(color: rideAccent.opacity(0.25), radius: 16, x: 0, y: 8)
+                onRequest(mode)
             }
-            .buttonStyle(.plain)
-            .disabled(!canRequestRide || isResolving)
-            .opacity(canRequestRide ? 1 : 0.45)
-            .accessibilityLabel("Request \(rideType)")
 
             Button {
                 dismiss()
@@ -2271,21 +2251,6 @@ private struct RoutePreviewSheet: View {
             return "Fastest available route"
         }
         return "Includes 1 stop • Fastest available"
-    }
-
-    private var rideIcon: String {
-        switch rideType.lowercased() {
-        case let value where value.contains("eco"):
-            return "leaf.fill"
-        case let value where value.contains("xl"):
-            return "car.2.fill"
-        case let value where value.contains("executive"):
-            return "briefcase.fill"
-        case let value where value.contains("prestine"):
-            return "sparkles"
-        default:
-            return "car.fill"
-        }
     }
 
     private var routeVehicleAssetName: String {

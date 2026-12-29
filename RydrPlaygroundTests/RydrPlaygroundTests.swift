@@ -143,3 +143,29 @@ struct CardSaveTransportRecoveryTests {
         #expect(InterruptedCardSaveProtocol.captured.allSatisfy { $0 == body })
     }
 }
+
+struct RideBookingModeTests {
+    @Test func onlyQuickMatchReplacesADriverBeforePickup() {
+        for mode in [RideBookingMode.manual, .quick] {
+            for beforePickup in [true, false] {
+                for riderCancelling in [true, false] {
+                    for driverCancelled in [true, false] {
+                        let allowed = mode.shouldRematch(driverCancelled: driverCancelled,
+                                                         beforePickup: beforePickup,
+                                                         riderCancelling: riderCancelling)
+                        #expect(allowed == (mode == .quick && driverCancelled && beforePickup && !riderCancelling))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func replacementCannotAutomaticallyIncreaseTheConfirmedFare() {
+        let mode = RideBookingMode.quick
+        #expect(mode.canReuseConfirmation(quote: 1200, approvedFare: 1200, samePromo: true))
+        #expect(mode.canReuseConfirmation(quote: 999, approvedFare: 1200, samePromo: true))
+        #expect(!mode.canReuseConfirmation(quote: 1201, approvedFare: 1200, samePromo: true))
+        #expect(!mode.canReuseConfirmation(quote: 999, approvedFare: 1200, samePromo: false))
+        #expect(!RideBookingMode.manual.canReuseConfirmation(quote: 999, approvedFare: 1200, samePromo: true))
+    }
+}

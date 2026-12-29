@@ -35,7 +35,8 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
         pickupCoordinate: CLLocationCoordinate2D?,
         dropoffCoordinate: CLLocationCoordinate2D?,
         estimatedDistanceMiles: Double?,
-        riderPreferences: RiderRidePreferences?
+        riderPreferences: RiderRidePreferences?,
+        mode: RideBookingMode, excludedDriverIds: Set<String>
     ) async throws -> [Driver] {
         // A new search must never be able to reuse a previous driver's quote
         // or fingerprint if this request fails or returns no candidates.
@@ -48,8 +49,10 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
             rideType: rideType,
             pickupCoordinate: pickupCoordinate ?? center,
             dropoffCoordinate: dropoffCoordinate,
-            riderPreferences: riderPreferences
+            riderPreferences: riderPreferences,
+            mode: mode, excludedDriverIds: excludedDriverIds
         )
+        try Task.checkCancellation()
         activeMatchSessionId = match.sessionId
         activeQuoteFingerprints = match.quoteFingerprints
         return Array(match.drivers.prefix(3))
@@ -175,7 +178,8 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
         rideType: String,
         pickupCoordinate: CLLocationCoordinate2D,
         dropoffCoordinate: CLLocationCoordinate2D?,
-        riderPreferences: RiderRidePreferences?
+        riderPreferences: RiderRidePreferences?,
+        mode: RideBookingMode, excludedDriverIds: Set<String>
     ) async throws -> BackendMatchSession {
         guard let dropoffCoordinate else { throw RideRequestError.routeEstimateRequired }
         guard let user = RydrWorkspace.auth.currentUser else { throw RideDispatchError.notSignedIn }
@@ -187,6 +191,8 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
             "pickupCoordinate": ["lat": pickupCoordinate.latitude, "lng": pickupCoordinate.longitude],
             "dropoffCoordinate": ["lat": dropoffCoordinate.latitude, "lng": dropoffCoordinate.longitude]
         ]
+        body["matchMode"] = mode.rawValue
+        if mode == .quick { body["excludedDriverIds"] = Array(excludedDriverIds) }
         if let stop = requestedStopCoordinate {
             body["stopCoordinate"] = ["lat": stop.latitude, "lng": stop.longitude]
             body["stop"] = requestedStopName
@@ -208,6 +214,12 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
                 code: (response as? HTTPURLResponse)?.statusCode ?? -1,
                 userInfo: [NSLocalizedDescriptionKey: payload["error"] as? String ?? "Could not validate nearby drivers."]
             )
+        }
+        if mode == .quick {
+            guard payload["matchMode"] as? String == "quick", candidates.count == 1,
+                  let id = candidates.first?["driverId"] as? String, !excludedDriverIds.contains(id) else {
+                throw RideRequestError.noDriversAvailable
+            }
         }
         let fingerprints = Dictionary(uniqueKeysWithValues: candidates.compactMap { candidate -> (String, String)? in
             guard let driverId = candidate["driverId"] as? String,
@@ -267,7 +279,10 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
                     case "accepted":
                         continuation.yield(.accepted(driverId: data["driverId"] as? String))
                         continuation.finish()
-                    case "declined", "drivercancelled", "cancelled", "nodriversavailable":
+                    case "cancelled", "ridercancelled", "admincancelled":
+                        continuation.yield(.cancelled)
+                        continuation.finish()
+                    case "declined", "drivercancelled", "nodriversavailable":
                         continuation.yield(.declined)
                         continuation.finish()
                     default:
@@ -349,6 +364,8 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
                     let snapshot = RideLifecycleSnapshot(
                         status: Self.rideStatus(from: rawStatus),
                         rawStatus: rawStatus,
+                        canRematch: data["rideStartedAt"] == nil && data["startedAt"] == nil
+                            && data["cancellationPolicy"] as? String != "rider_no_show",
                         driverCoordinate: Self.coordinate(from: data["driverLocation"]),
                         pickupCoordinate: Self.coordinate(from: data["pickupCoordinate"]) ?? Self.coordinate(from: data["pickupGeoPoint"]),
                         dropoffCoordinate: Self.coordinate(from: data["dropoffCoordinate"]) ?? Self.coordinate(from: data["dropoffGeoPoint"]),
