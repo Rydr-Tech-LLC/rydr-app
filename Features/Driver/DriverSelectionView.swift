@@ -39,12 +39,12 @@ struct DriverSelectionView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.top, 8)
 
-                    if rideManager.isQuickMatch {
+                    if rideManager.isQuickMatch && !rideManager.isLoadingDrivers {
                         Text(rideManager.quickMatchMessage)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal)
-                    } else {
+                    } else if !rideManager.isQuickMatch {
                         HStack(spacing: 8) {
                             Image(systemName: "hand.draw.fill")
                                 .foregroundStyle(rideGradient)
@@ -62,7 +62,9 @@ struct DriverSelectionView: View {
                         Text(error).font(.footnote).foregroundStyle(.red).padding(.horizontal)
                     }
 
-                    if rideManager.isLoadingDrivers {
+                    if rideManager.isLoadingDrivers && rideManager.isQuickMatch {
+                        QuickMatchLoadingView(message: rideManager.quickMatchMessage)
+                    } else if rideManager.isLoadingDrivers {
                         TabView {
                             ForEach(0..<rideManager.driverSearchTargetCount, id: \.self) { index in
                                 if index < rideManager.availableDrivers.count {
@@ -166,6 +168,40 @@ struct DriverSelectionView: View {
     private func confirm(_ driver: Driver) {
         rideManager.confirm(driver: driver)
         // state change to .awaitingDriver will trigger overlay via onChange
+    }
+}
+
+private struct QuickMatchLoadingView: View {
+    @Environment(\.rydrRideAccent) private var accent
+    let message: String
+
+    var body: some View {
+        GeometryReader { bounds in
+            ScrollView {
+                VStack(spacing: 16) {
+                    RydrPulseIndicator(size: 108, markSize: 30, ringWidth: 8)
+                        .frame(width: 108, height: 108)
+                        .geometryGroup()
+                        .padding(32)
+                        .background(Circle().fill(accent.opacity(0.05)))
+                        .accessibilityHidden(true)
+
+                    Text(message)
+                        .font(.title2.bold())
+                    Text("You’ll see your driver, pickup time, and fare before you confirm.")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: 300)
+                }
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(24)
+                .padding(.bottom, 60)
+                .frame(maxWidth: .infinity, minHeight: bounds.size.height)
+                .accessibilityElement(children: .combine)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
     }
 }
 
