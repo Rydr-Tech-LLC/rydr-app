@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { consentVersion, usNumber } from "@/lib/sms";
+import { consentVersion, promoConsentVersion, usNumber } from "@/lib/sms";
 import { FieldValue } from "firebase-admin/firestore";
 import { getWorkspaceDb } from "@/lib/firebaseAdmin";
 import { notificationService } from "@/src/services/notifications/NotificationService";
@@ -12,6 +12,7 @@ interface WaitlistRequestBody {
   email?: unknown;
   phoneNumber?: unknown;
   smsConsent?: unknown;
+  promoSmsConsent?: unknown;
   role?: unknown;
   source?: unknown;
 }
@@ -67,6 +68,9 @@ export async function POST(request: NextRequest) {
 
   const smsPhone = usNumber(phoneNumber);
   const payload = {
+    promoSmsConsent: body.promoSmsConsent === promoConsentVersion && smsPhone ? {
+      version: promoConsentVersion, phone: smsPhone, at: FieldValue.serverTimestamp(), source
+    } : null,
     smsConsent: body.smsConsent === consentVersion && smsPhone ? {
       version: consentVersion, phone: smsPhone, at: FieldValue.serverTimestamp(), source
     } : null,

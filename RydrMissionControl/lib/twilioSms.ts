@@ -51,7 +51,7 @@ export async function senderReadiness(config = smsConfig()) {
       .sort((a,b) => Date.parse(b.date_created) - Date.parse(a.date_created))[0];
     const label = "Twilio •••• " + phone.slice(-4);
     switch (latest?.status) {
-      case "TWILIO_APPROVED": return { ready: true, message: label + " · Toll-free registration approved" };
+      case "TWILIO_APPROVED": return { ready: true, marketing: Array.isArray(latest.use_case_categories) && latest.use_case_categories.includes("MARKETING"), message: label + " · Toll-free registration approved" };
       case "PENDING_REVIEW":
       case "IN_REVIEW": return blocked(label + " · Registration under review. You can draft a text while you wait.");
       case "TWILIO_REJECTED": return blocked(label + " · Registration rejected. Review the submission in Twilio.");

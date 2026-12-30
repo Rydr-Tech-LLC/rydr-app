@@ -40,10 +40,12 @@ test('Twilio sends branded form data, reports STOP and never retries uncertain r
 });
 test('SMS route enforces live admin access, refreshes consent, deduplicates phones and suppresses replay', async () => {
   let admin = false, workspace = 'test', calls = 0;
+  let marketing = false;
+  const offer = { title:"RydrBank", status:"active", audience:"drivers", startsAt:{toMillis:()=>1}, endsAt:{toMillis:()=>Date.now()+10000} };
   const seen = new Set();
   const reference = id => ({id,update:async()=>{},collection:()=>({doc:()=>({create:async()=>{}})})});
   const db = {collection:()=>({doc:reference}),runTransaction:fn=>fn({
-    get:async ref=>({exists:seen.has(ref.id)}),
+    get:async ref=>({exists:seen.has(ref.id),data:()=>offer,updateTime:{toMillis:()=>321}}),
     create:ref=>seen.add(ref.id),
     getAll:async (...refs)=>refs.map(({id})=>({id,data:()=>entry,updateTime:{toMillis:()=>123}}))
   })};
@@ -51,7 +53,7 @@ test('SMS route enforces live admin access, refreshes consent, deduplicates phon
     '@/lib/session':{getAdminSession:async()=>admin && {uid:'staff'}},
     '@/lib/workspace':{currentWorkspace:async()=>workspace},
     '@/lib/firebaseAdmin':{getWorkspaceDb:async()=>db},
-    '@/lib/sms':sms, '@/lib/twilioSms':{smsConfig:()=>({}),senderReadiness:async()=>({ready:true}),sendText:async()=>{calls++;return {status:'accepted'}}}
+    '@/lib/sms':sms, '@/lib/twilioSms':{smsConfig:()=>({}),senderReadiness:async()=>({ready:true,marketing}),sendText:async()=>{calls++;return {status:'accepted'}}}
   });
   const people = ['a','b'].map(id=>({id,revision:require('crypto').createHash('sha256').update(id+'123').digest('hex')}));
   const input = {text:'hello',id:crypto.randomUUID(),people};
@@ -66,6 +68,16 @@ test('SMS route enforces live admin access, refreshes consent, deduplicates phon
   assert.equal((await send()).status,200);
   assert.equal((await send()).status,409);
   assert.equal(calls,1);
+  Object.assign(input,{id:crypto.randomUUID(),promotionId:"test",promotionRevision:321,text:""});
+  assert.equal((await send()).status,409);
+  marketing=true;
+  assert.equal((await send()).status,409);
+  entry.promoSmsConsent={...entry.smsConsent,version:sms.promoConsentVersion};
+  assert.equal((await send()).status,409);
+  offer.audience="riders";
+  assert.equal((await send()).status,200);
+  assert.equal(calls,2);
+  delete entry.promoSmsConsent;
 });
 test('only the registered SMS sender with current approval can send', async t => {
   const config = { sid: 'ACtest', token: 'dummy', sender: { From: phone } };
@@ -79,4 +91,28 @@ test('only the registered SMS sender with current approval can send', async t =>
   }
   row.tollfree_phone_number_sid='PNother';
   assert.equal((await twilio.senderReadiness(config)).ready,false);
+});
+
+test("contact search supports names, formatted phones, partial digits and country code", () => {
+  for (const q of ['SMITH',' alex   smith ', '40455','+1 (404) 555-0100','404-555-0100','0100'])
+    assert.equal(sms.matchesContact('Alex Smith', phone, q),true);
+  for (const q of ['(-)', '9999','Other']) assert.equal(sms.matchesContact('Alex Smith',phone,q),false);
+});
+test('promo consent is separate and tied to the number', () => {
+  assert.equal(sms.eligiblePhone(entry,true),null);
+  const promo = {...entry,smsConsent:null,promoSmsConsent:{...entry.smsConsent,version:sms.promoConsentVersion}};
+  assert.equal(sms.eligiblePhone(promo,true),phone);
+  assert.equal(sms.eligiblePhone(promo),null);
+  assert.equal(sms.eligiblePhone({...promo,smsOptOut:true},true),null);
+});
+test('promotions must be current, shareable and match the registered audience', () => {
+  const p = {title:'First ride',status:'active',audience:'riders',applicationMode:'code',promoCode:'GO',
+    startsAt:{toMillis:()=>1},endsAt:{toMillis:()=>1000},audienceRule:'beta'};
+  const offer=sms.smsPromotion(p,100);
+  assert.equal(offer.role,'rider');
+  assert.equal(offer.approvedOnly,true);
+  assert.match(offer.copy,/Use code GO\./);
+  for(const change of [{status:'paused'},{promoCode:''},{audienceRule:'specific'},{audienceRule:'new'}])
+    assert.equal(sms.smsPromotion({...p,...change},100),null);
+  assert.equal(sms.smsPromotion(p,1000),null);
 });
