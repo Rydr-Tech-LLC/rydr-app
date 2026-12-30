@@ -22,7 +22,7 @@ export async function GET() {
   const context = await access();
   if (!context) return error("Live Beta admin access required.", 403);
   const { db } = context;
-  const [people, recent, sender] = await Promise.all([
+  const [sender, people, recent] = await Promise.all([
     senderReadiness(),
     db.collection("betaWaitlist").where("smsConsent.version", "==", consentVersion).get(),
     db.collection(history).orderBy("createdAt", "desc").limit(10).get(),
