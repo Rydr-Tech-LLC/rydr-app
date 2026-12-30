@@ -80,3 +80,12 @@ for (const role of ['driver', 'rider']) {
     assert.deepEqual(calls, [[role, 'PUT'], [role === 'driver' ? 'rider' : 'driver', 'DELETE']]);
   });
 }
+
+test('both welcome messages announce the beta date and only the personal greeting mentions the new member', () => {
+  const { rolePanel, welcomeFor } = require('../lib/services/discordWelcome.js');
+  const greeting = welcomeFor({ type: 7, author: applicant, id: '1524506206113366199' });
+  for (const message of [greeting, rolePanel]) assert.match(message.content, /January 11, 2027/);
+  assert.ok(greeting.content.includes(`<@${applicant.id}>`));
+  assert.deepEqual(greeting.allowed_mentions, { parse: [], users: [applicant.id] });
+  assert.deepEqual(rolePanel.allowed_mentions, { parse: [] });
+});
