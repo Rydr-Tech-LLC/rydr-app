@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Bell, CalendarDays, CheckCircle2, Clock3, Radio, Send, Smartphone, Users, Car, Search } from "lucide-react";
 import { useWorkspace } from "@/components/WorkspaceContext";
+import SmsComposer from "./SmsComposer";
 import StatCard from "@/components/StatCard";
 
 type Campaign = { id: string; audience: string; title: string; body: string; status: string; sendAt: string; counts?: Record<string, number>; lastError?: string };
@@ -17,9 +18,10 @@ function easternISO(local: string) {
 }
 const eastern = (value: string) => new Date(value).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" });
 const statusStyle: Record<string, string> = { scheduled: "bg-blue-50 text-blue-700", sending: "bg-violet-50 text-violet-700", completed: "bg-emerald-50 text-emerald-700", cancelled: "bg-slate-100 text-slate-600", expired: "bg-amber-50 text-amber-800", invalid: "bg-red-50 text-red-700" };
-const milestones = [{ key: "five-days", date: "OCT 27", title: "5 days to go", description: "Build excitement for the beta." }, { key: "three-days", date: "OCT 29", title: "Get ready", description: "A reminder for riders and drivers." }, { key: "launch", date: "NOV 01", title: "We’re live", description: "First rides for riders. Go online for drivers." }];
+const milestones = [{ key: "five-days", date: "JAN 06", title: "5 days to go", description: "Build excitement for the beta." }, { key: "three-days", date: "JAN 08", title: "Get ready", description: "A reminder for riders and drivers." }, { key: "launch", date: "JAN 11", title: "We’re live", description: "First rides for riders. Go online for drivers." }];
 export default function Notifications() {
   const workspace = useWorkspace();
+  const [sms, setSms] = useState(false);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -64,9 +66,14 @@ export default function Notifications() {
       <div className="pointer-events-none absolute -right-12 -top-16 h-64 w-64 rounded-full border-[32px] border-white/10" aria-hidden="true" />
       <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
         <div><div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold"><Bell size={13} /> Rider & driver communications</div><h1 className="text-3xl font-semibold tracking-tight">Notifications</h1><p className="mt-2 max-w-xl text-sm leading-6 text-white/85">The right message, at the right moment. Bring your beta community along for the ride.</p></div>
-        <button onClick={() => document.getElementById("notification-title")?.focus()} className={`${action} shrink-0 bg-white text-fuchsia-800 shadow-sm`}><Send size={16} /> New announcement</button>
+        <button onClick={() => document.getElementById(sms ? "sms-text" : "notification-title")?.focus()} className={`${action} shrink-0 bg-white text-fuchsia-800 shadow-sm`}><Send size={16} /> New announcement</button>
       </div>
     </div>
+    <div className="mc-segment w-fit">
+      <button aria-pressed={!sms} onClick={() => setSms(false)}>App push</button>
+      <button aria-pressed={sms} onClick={() => setSms(true)}>Text messages (SMS)</button>
+    </div>
+    {sms ? <SmsComposer /> : <>
     {error && <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
     {notice && <p role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"><CheckCircle2 size={17} />{notice}</p>}
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4"><StatCard label="Announcements" value={loading ? "—" : campaigns.length} /><StatCard label="Scheduled or sending" value={loading ? "—" : scheduled} /><StatCard label="Push accepted by provider" value={loading ? "—" : sent} tone="good" /><StatCard label="Delivery issues" value={loading ? "—" : failed} tone={failed ? "warning" : "default"} /></div>
@@ -96,5 +103,6 @@ export default function Notifications() {
     <section className="mc-panel" aria-labelledby="history-heading"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><div><p className="mc-eyebrow">Communications log</p><h2 id="history-heading" className="mt-1 text-lg font-semibold text-ink">Schedule & history</h2></div><label className="relative block sm:w-64"><Search size={15} className="pointer-events-none absolute left-3 top-3 text-muted" /><input aria-label="Search announcements" placeholder="Find an announcement" className="w-full border border-line py-2.5 pl-9 pr-3 text-xs" value={search} onChange={e => setSearch(e.target.value)} /></label></div><div className="mc-segment mt-5 w-fit">{[{ id: "all", label: "All audiences" }, { id: "rider", label: "Riders" }, { id: "driver", label: "Drivers" }].map(item => <button key={item.id} aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>{item.label}</button>)}</div>
       <div className="mt-5 space-y-3">{loading ? <p role="status" className="py-10 text-center text-sm text-muted">Loading announcements…</p> : visible.length === 0 ? <div className="rounded-2xl border border-dashed border-line p-10 text-center"><Bell size={25} className="mx-auto text-fuchsia-400" /><p className="mt-3 text-sm text-muted">{search || filter !== "all" ? "No announcements match these filters." : "Your announcements will appear here."}</p></div> : visible.map(item => <article key={item.id} className="rounded-2xl border border-line bg-white p-4 transition hover:border-fuchsia-200 sm:p-5"><div className="flex items-start gap-3"><span className={`hidden shrink-0 rounded-xl p-2.5 sm:block ${item.audience === "rider" ? "bg-blue-50 text-blue-600" : "bg-violet-50 text-violet-600"}`}>{item.audience === "rider" ? <Users size={18} /> : <Car size={18} />}</span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="break-words font-semibold text-ink">{item.title}</h3><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold capitalize ${statusStyle[item.status] ?? "bg-slate-100 text-slate-600"}`}>{item.status}</span></div><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-muted">{item.body}</p><div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-muted"><span className="font-semibold text-fuchsia-700">{item.audience === "rider" ? "Riders" : "Drivers"}</span><span className="flex items-center gap-1.5"><CalendarDays size={13} />{eastern(item.sendAt)} Eastern</span></div><div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3"><p className="text-[11px] text-muted">{Object.entries(item.counts ?? {}).map(([key, value]) => `${key.replaceAll("_", " ")}: ${value}`).join(" · ") || "No delivery attempts yet"}</p>{["scheduled", "sending"].includes(item.status) && <button disabled={busy} onClick={() => void save({ action: "cancel", id: item.id })} className="min-h-9 rounded-lg px-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">Cancel announcement</button>}</div>{item.lastError && <p className="mt-2 text-xs text-amber-800">Processing was interrupted. An automatic retry is pending.</p>}</div></div></article>)}</div><p className="mt-4 text-[11px] leading-5 text-muted">Cancellation stops subsequent batches. A batch already being delivered may finish.</p>
     </section>
+    </>}
   </div>;
 }

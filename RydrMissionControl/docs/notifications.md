@@ -28,3 +28,11 @@ A successful scheduler query updates `notificationSystem/scheduler.lastRunAt`. M
 4. On an actual installed TestFlight rider and driver build, verify notification permission, a registered FCM token, and receipt of a targeted test notification before broad sends. Local Swift source alone does not prove the installed build has push enabled or that production APNs credentials work.
 
 Checks: `npm run build` in Cloud Functions; `node --test test/notificationCampaigns.test.cjs test/notifications.test.cjs`; TypeScript checks in Mission Control; `node --test scripts/notificationCampaigns.test.cjs`.
+
+## Manual SMS via Twilio
+
+Live Beta admins open Notifications → Text messages (SMS). Configure TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and either TWILIO_PHONE_NUMBER (+1 format) or TWILIO_MESSAGING_SERVICE_SID in Mission Control's server-side production environment. Redeploy after changing secrets. Keep the sender consistent and enable Twilio STOP handling. Verify the sender and any required US registration in Twilio before use.
+
+The optional beta-sms-v1 checkbox covers beta approval, launch announcements and reminders on the four website waitlist forms. Its wording is versioned in the website source. Only pending and approved applications with a matching opted-in phone are selectable. Older approvals are unchanged. Do not infer consent from registration. An opt-out recorded as smsOptOut or smsOptOutAt excludes the contact. Twilio also blocks opted-out destinations for the sender and error 21610 is counted as blocked.
+
+Review and confirm each manual batch of up to 50 contacts. Numbers are deduplicated per batch. The admin API stores an audit record and SMS submission history in live-beta (smsAnnouncements). An interrupted batch can have incomplete results. Check Twilio logs before retrying. Accepted counts are API acknowledgments, not delivery receipts. The push scheduler and approval emails do not send texts.

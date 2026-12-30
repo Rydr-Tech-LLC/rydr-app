@@ -3112,3 +3112,7 @@ fieldset input {
   left: -4.14%;
   top: -3.25%;
 }
+
+.waitlist-form .sms-consent { display: flex; align-items: flex-start; gap: .65rem; font-size: .8rem; line-height: 1.5; font-weight: 400; }
+.waitlist-form .sms-consent input { width: 1rem; height: 1rem; min-height: 0; margin: .15rem 0 0; flex-shrink: 0; padding: 0; }
+.sms-consent a { text-decoration: underline; }
