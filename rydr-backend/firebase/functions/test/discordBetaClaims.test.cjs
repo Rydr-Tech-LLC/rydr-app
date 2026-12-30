@@ -57,3 +57,26 @@ test('a claim interrupted by revocation removes any Discord role it granted', as
   assert.equal(await claimDiscordRole(db, hash, applicant, grant, (role) => revoke.push(role)), null);
   assert.deepEqual(revoke, ['rider']);
 });
+
+test('welcome buttons belong to the joining person and ignore bots and regular messages', () => {
+  const { welcomeFor, welcomeChoice } = require('../lib/services/discordWelcome.js');
+  const join = { type: 7, author: applicant, id: '1524506206113366199' };
+  assert.equal(welcomeFor({ ...join, type: 0 }), null);
+  assert.equal(welcomeFor({ ...join, author: { ...applicant, bot: true } }), null);
+  const buttons = welcomeFor(join).components[0].components;
+  assert.deepEqual(buttons.map(b => b.label), ['Beta Rider', 'Beta Driver']);
+  assert.deepEqual(buttons.map(b => welcomeChoice(b.custom_id, applicant.id)), ['rider', 'driver']);
+  assert.equal(welcomeChoice(buttons[0].custom_id, '1530594332778954923'), null);
+});
+
+for (const role of ['driver', 'rider']) {
+  test('permanent menu assigns ' + role + ' without an application or code', async () => {
+    const { rolePanel, welcomeChoice, selectCommunityRole } = require('../lib/services/discordWelcome.js');
+    const button = rolePanel.components[0].components.find(b => b.label.toLowerCase().endsWith(role));
+    const choice = welcomeChoice(button.custom_id, applicant.id);
+    assert.equal(choice, role);
+    const calls = [];
+    await selectCommunityRole(choice, async (...args) => calls.push(args));
+    assert.deepEqual(calls, [[role, 'PUT'], [role === 'driver' ? 'rider' : 'driver', 'DELETE']]);
+  });
+}
