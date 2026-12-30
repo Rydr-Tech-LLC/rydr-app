@@ -51,7 +51,7 @@ test('SMS route enforces live admin access, refreshes consent, deduplicates phon
     '@/lib/session':{getAdminSession:async()=>admin && {uid:'staff'}},
     '@/lib/workspace':{currentWorkspace:async()=>workspace},
     '@/lib/firebaseAdmin':{getWorkspaceDb:async()=>db},
-    '@/lib/sms':sms, '@/lib/twilioSms':{smsConfig:()=>({}),sendText:async()=>{calls++;return {status:'accepted'}}}
+    '@/lib/sms':sms, '@/lib/twilioSms':{smsConfig:()=>({}),senderReadiness:async()=>({ready:true}),sendText:async()=>{calls++;return {status:'accepted'}}}
   });
   const people = ['a','b'].map(id=>({id,revision:require('crypto').createHash('sha256').update(id+'123').digest('hex')}));
   const input = {text:'hello',id:crypto.randomUUID(),people};
@@ -66,4 +66,17 @@ test('SMS route enforces live admin access, refreshes consent, deduplicates phon
   assert.equal((await send()).status,200);
   assert.equal((await send()).status,409);
   assert.equal(calls,1);
+});
+test('only the registered SMS sender with current approval can send', async t => {
+  const config = { sid: 'ACtest', token: 'dummy', sender: { From: phone } };
+  const row = { account_sid: config.sid, tollfree_phone_number_sid: 'PNtest', status: 'PENDING_REVIEW' };
+  t.mock.method(global, 'fetch', async url => url.includes('IncomingPhoneNumbers')
+    ? Response.json({incoming_phone_numbers:[{phone_number:phone,sid:'PNtest',capabilities:{sms:true}}]})
+    : Response.json({meta:{key:'verifications'},verifications:[row]}));
+  for (const status of ['PENDING_REVIEW','IN_REVIEW','TWILIO_REJECTED','TWILIO_APPROVED']) {
+    row.status=status;
+    assert.equal((await twilio.senderReadiness(config)).ready,status==='TWILIO_APPROVED');
+  }
+  row.tollfree_phone_number_sid='PNother';
+  assert.equal((await twilio.senderReadiness(config)).ready,false);
 });

@@ -31,8 +31,10 @@ Checks: `npm run build` in Cloud Functions; `node --test test/notificationCampai
 
 ## Manual SMS via Twilio
 
-Live Beta admins open Notifications → Text messages (SMS). Configure TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and either TWILIO_PHONE_NUMBER (+1 format) or TWILIO_MESSAGING_SERVICE_SID in Mission Control's server-side production environment. Redeploy after changing secrets. Keep the sender consistent and enable Twilio STOP handling. Verify the sender and any required US registration in Twilio before use.
+Live Beta admins open Notifications → Text messages (SMS). Configure TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_PHONE_NUMBER (registered toll-free number in +1 format) in Mission Control's server-side production environment. Redeploy after changing secrets. Keep the sender consistent and enable Twilio STOP handling. Verify the sender and any required US registration in Twilio before use.
 
 The optional beta-sms-v1 checkbox covers beta approval, launch announcements and reminders on the four website waitlist forms. Its wording is versioned in the website source. Only pending and approved applications with a matching opted-in phone are selectable. Older approvals are unchanged. Do not infer consent from registration. An opt-out recorded as smsOptOut or smsOptOutAt excludes the contact. Twilio also blocks opted-out destinations for the sender and error 21610 is counted as blocked.
 
 Review and confirm each manual batch of up to 50 contacts. Numbers are deduplicated per batch. The admin API stores an audit record and SMS submission history in live-beta (smsAnnouncements). An interrupted batch can have incomplete results. Check Twilio logs before retrying. Accepted counts are API acknowledgments, not delivery receipts. The push scheduler and approval emails do not send texts.
+
+The SMS tab checks Twilio for the exact sending number and current toll-free registration. Refresh status after approval. Each send rechecks approval server-side and fails closed if Twilio cannot confirm it. A Messaging Service SID alone cannot identify a verified sender.

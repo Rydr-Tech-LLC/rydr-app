@@ -7,7 +7,7 @@ import { smsBody, smsLimit } from "@/lib/sms";
 type Person = { id: string; revision: string; name: string; role: string; ending: string; status: string };
 type Counts = Record<string, number>;
 type History = { id: string; at: string; body: string; status: string; size: number; counts: Counts };
-type Data = { recipients: Person[]; recent: History[]; configured: boolean };
+type Data = { recipients: Person[]; recent: History[]; sender: { ready: boolean; message: string } };
 const endpoint = "/api/notifications/sms";
 const summary = (counts: Counts) => Object.entries(counts).map(([key, count]) => count + " " + key).join(" · ");
 const field = "w-full rounded-xl border border-line bg-white p-3 text-sm";
@@ -54,7 +54,10 @@ export default function SmsComposer() {
   return <div className="space-y-5">
     {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}</p>}
     {notice && <p role="status" className="rounded-xl bg-slate-100 p-4">Twilio results · {notice}</p>}
-    {data && !data.configured && <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Twilio credentials or sender missing. Sending is unavailable.</p>}
+    {data && <div role="status" className={`flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 text-sm ${data.sender?.ready ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}`}>
+      <span>{data.sender?.message || "Checking Twilio…"}</span>
+      <button disabled={busy} className="font-semibold underline" onClick={() => { setReview(""); setSelected([]); setError(""); void load(); }}>Refresh status</button>
+    </div>}
     <div className="grid items-start gap-5 lg:grid-cols-2">
       <fieldset disabled={!!review || busy} className="mc-panel min-w-0 space-y-4">
         <h2 className="font-semibold">Choose recipients · {selected.length} selected</h2>
@@ -92,7 +95,7 @@ export default function SmsComposer() {
           <ul className="max-h-44 overflow-auto text-sm">{recipients.map(p => <li key={p.id}>{p.name} · {p.role} · •••• {p.ending}</li>)}</ul>
           <button className={button} disabled={busy} onClick={send}>{busy ? "Sending…" : "Send SMS now"}</button>
           <button className="ml-4 text-sm" disabled={busy} onClick={() => setReview("")}>Edit</button>
-        </> : <button className={button} disabled={!data?.configured || busy || !recipients.length || !text.trim()} onClick={() => setReview(crypto.randomUUID())}>Review SMS ({recipients.length})</button>}
+        </> : <button className={button} disabled={!data?.sender?.ready || busy || !recipients.length || !text.trim()} onClick={() => setReview(crypto.randomUUID())}>Review SMS ({recipients.length})</button>}
       </section>
     </div>
     <section className="mc-panel space-y-3">

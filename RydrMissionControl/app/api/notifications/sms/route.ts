@@ -5,7 +5,7 @@ import { getAdminSession } from "@/lib/session";
 import { currentWorkspace } from "@/lib/workspace";
 import { getWorkspaceDb } from "@/lib/firebaseAdmin";
 import { consentVersion, eligiblePhone, smsBody, smsLimit } from "@/lib/sms";
-import { sendText, smsConfig } from "@/lib/twilioSms";
+import { sendText, smsConfig, senderReadiness } from "@/lib/twilioSms";
 
 export const maxDuration = 120;
 const error = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
@@ -22,7 +22,8 @@ export async function GET() {
   const context = await access();
   if (!context) return error("Live Beta admin access required.", 403);
   const { db } = context;
-  const [people, recent] = await Promise.all([
+  const [people, recent, sender] = await Promise.all([
+    senderReadiness(),
     db.collection("betaWaitlist").where("smsConsent.version", "==", consentVersion).get(),
     db.collection(history).orderBy("createdAt", "desc").limit(10).get(),
   ]);
@@ -34,7 +35,7 @@ export async function GET() {
       role: data.role, status: data.status, ending: phone.slice(-4),
       revision: digest(doc.id + doc.updateTime.toMillis()) }];
   });
-  return NextResponse.json({ configured: !!smsConfig(), recipients, recent: recent.docs.map(doc => {
+  return NextResponse.json({ sender, recipients, recent: recent.docs.map(doc => {
     const { createdAt, body, counts, size, status } = doc.data();
     return { id: doc.id, at: createdAt.toDate().toISOString(), body, counts, size, status };
   }) }, { headers: { "Cache-Control": "private, no-store" } });
@@ -53,6 +54,8 @@ export async function POST(request: NextRequest) {
       !Array.isArray(input.people) || !input.people.length || input.people.length > smsLimit ||
       input.people.some((item: any) => typeof item?.id !== "string" || !/^[\w-]{1,128}$/.test(item.id)))
     return error("Choose eligible recipients and enter a message.");
+  const sender = await senderReadiness(config);
+  if (!sender.ready) return error(sender.message, 409);
   const { uid, db } = context;
   const body = smsBody(input.text);
   const record = db.collection(history).doc(input.id);
