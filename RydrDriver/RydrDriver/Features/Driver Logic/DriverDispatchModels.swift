@@ -209,6 +209,32 @@ struct DriverDemandSnapshot {
     }
 }
 
+struct DriverStopRequest: Identifiable, Equatable, Sendable {
+    let id: String
+    let name: String
+    let driverAdjustmentCents: Int
+    let riderAdjustmentCents: Int
+    let addedMeters: Double
+    let addedSeconds: Double
+    let expiresAt: Date
+
+    nonisolated init?(_ value: Any?) {
+        guard let data = value as? [String: Any], data["status"] as? String == "pending",
+              let id = data["id"] as? String, let name = data["name"] as? String,
+              let payout = data["driverAdjustmentCents"] as? NSNumber,
+              let fare = data["riderAdjustmentCents"] as? NSNumber,
+              let meters = data["addedMeters"] as? NSNumber, let seconds = data["addedSeconds"] as? NSNumber,
+              let expires = data["expiresAtMs"] as? NSNumber else { return nil }
+        self.id = id
+        self.name = name
+        driverAdjustmentCents = payout.intValue
+        riderAdjustmentCents = fare.intValue
+        addedMeters = meters.doubleValue
+        addedSeconds = seconds.doubleValue
+        expiresAt = Date(timeIntervalSince1970: expires.doubleValue / 1_000)
+    }
+}
+
 struct DriverActiveRide: Identifiable, Equatable {
     static let pickupComplimentaryWaitSeconds = DriverRidePresentationPolicy.pickupComplimentaryWaitSeconds
 
@@ -227,6 +253,7 @@ struct DriverActiveRide: Identifiable, Equatable {
     let pickupCoordinate: CLLocationCoordinate2D?
     let stop: String?
     let stopCoordinate: CLLocationCoordinate2D?
+    let stopRequest: DriverStopRequest?
     let dropoffCoordinate: CLLocationCoordinate2D?
     let arrivedAtPickupAt: Date?
     let pickupWaitStartedAt: Date?
@@ -259,7 +286,7 @@ struct DriverActiveRide: Identifiable, Equatable {
     }
 
     static func == (lhs: DriverActiveRide, rhs: DriverActiveRide) -> Bool {
-        lhs.id == rhs.id && lhs.status == rhs.status
+        lhs.id == rhs.id && lhs.status == rhs.status && lhs.stopRequest == rhs.stopRequest
     }
 
     nonisolated init(id: String, data: [String: Any]) {
@@ -281,6 +308,7 @@ struct DriverActiveRide: Identifiable, Equatable {
         pickupCoordinate = Self.coordinate(from: data["pickupCoordinate"] ?? data["pickupLocation"] ?? data["pickupGeoPoint"])
         stop = data["stop"] as? String ?? data["addedStop"] as? String ?? data["stopAddress"] as? String
         stopCoordinate = Self.coordinate(from: data["stopCoordinate"] ?? data["addedStopCoordinate"] ?? data["stopLocation"] ?? data["stopGeoPoint"])
+        stopRequest = DriverStopRequest(data["stopChange"])
         dropoffCoordinate = Self.coordinate(from: data["dropoffCoordinate"] ?? data["dropoffLocation"] ?? data["dropoffGeoPoint"])
         arrivedAtPickupAt = Self.dateValue(data["arrivedAtPickupAt"])
         pickupWaitStartedAt = Self.dateValue(data["pickupWaitStartedAt"])

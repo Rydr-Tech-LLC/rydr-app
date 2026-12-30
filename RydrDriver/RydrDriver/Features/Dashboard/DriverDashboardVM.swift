@@ -2378,6 +2378,7 @@ struct DriverDashboardView: View {
         .sheet(item: $vm.drivingAccessNotice) { original in DriverDrivingAccessSheet(access: vm.drivingAccessNotice ?? original) }
         .onReceive(NotificationCenter.default.publisher(for: .driverNotificationRouteRequested)) { notification in
             switch notification.userInfo?["target"] as? String {
+            case "activeRide": activeSheet = nil
             case "documents": activeSheet = .menu(.documents)
             case "cashHub": activeSheet = .menu(.cashRydrHub)
             case "scheduledRides": activeSheet = .menu(.scheduledRides)

@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		CD873681628E4D3F95313B21 /* CardSaveAttempt.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD873681628E4D3F95313B22 /* CardSaveAttempt.swift */; };
 		00D5ACBA4CCAFA0275DF58D4 /* View+Extension.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE7F150DACBCB949A66F8EE5 /* View+Extension.swift */; };
 		022FA2286ACA9A982515313D /* SplashCoordinatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0395430CE916993430C1E509 /* SplashCoordinatorView.swift */; };
 		0A3D861D4FAAAE635BA842A0 /* PaymentMethodView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CD7CE10B7D1AB994E052AB7 /* PaymentMethodView.swift */; };
@@ -36,7 +35,6 @@
 		68727367461BA89E6CDEF557 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D99FB1A4CEA99CB2FBD3FD66 /* ProfileView.swift */; };
 		68988803139FE311F018A213 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C80DFFA0B31FD7C4AC0B88A0 /* AppDelegate.swift */; };
 		68B71E7A2E9A100100C0D3F1 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 68B71E792E9A100100C0D3F1 /* GoogleService-Info.plist */; };
-		8B9F00022F00000100C0DE01 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 8B9F00012F00000100C0DE01 /* PrivacyInfo.xcprivacy */; };
 		6A450C8076DC87897C6F6F00 /* HelpSupportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27D744BC0BE096DB8C00A73B /* HelpSupportView.swift */; };
 		6A9FE600DB0F709B0F10C5D0 /* TermsModalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0F1A6BDC25A2302FCD46A8 /* TermsModalView.swift */; };
 		6B7D35B5794BF6685E0224F7 /* FirestoreRideService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53FE95B67E113FB2FBC7AE64 /* FirestoreRideService.swift */; };
@@ -61,6 +59,7 @@
 		8B2D68FC2E4160F20043BDBE /* FirebaseInAppMessaging-Beta in Frameworks */ = {isa = PBXBuildFile; productRef = 8B2D68FB2E4160F20043BDBE /* FirebaseInAppMessaging-Beta */; };
 		8B2D68FE2E4160F20043BDBE /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 8B2D68FD2E4160F20043BDBE /* FirebaseStorage */; };
 		8B2D69002E4160F20043BDBE /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = 8B2D68FF2E4160F20043BDBE /* FirebaseMessaging */; };
+		8B9F00022F00000100C0DE01 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 8B9F00012F00000100C0DE01 /* PrivacyInfo.xcprivacy */; };
 		8BC309E52E59E81D00CCD3E0 /* StripeIdentity in Frameworks */ = {isa = PBXBuildFile; productRef = 8BC309E42E59E81D00CCD3E0 /* StripeIdentity */; };
 		8BFA10022E98A00100C0DE01 /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = 8BFA10012E98A00100C0DE01 /* FirebaseCrashlytics */; };
 		8C5D80B9B99A59907632DF3F /* GradientColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F7BF8BC355F87446A6213BB /* GradientColor.swift */; };
@@ -70,10 +69,10 @@
 		A5691757A685A2984CA66C25 /* RydrBankSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEB6F289F9BBFFB1D2FD10ED /* RydrBankSummary.swift */; };
 		A7B7C94C85EDCA3BFCC8617D /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C2DB1E40E4A1CF1DD0770E7 /* LoginView.swift */; };
 		A96FDDF8F8E31985FE66A32A /* RydrRideProgressMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F6BE46F6F6C5FE5CA4622A9 /* RydrRideProgressMapView.swift */; };
+		AD1BE911D837B07326A0D436 /* RydrPlaygroundUITestsLaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 265FF09425ED61B5DA8936B2 /* RydrPlaygroundUITestsLaunchTests.swift */; };
 		B1E000000000000000000003 /* ScheduledRide.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E000000000000000000003 /* ScheduledRide.swift */; };
 		B1E000000000000000000005 /* ScheduledRideManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E000000000000000000005 /* ScheduledRideManager.swift */; };
 		B1E000000000000000000006 /* ScheduledRideViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1E000000000000000000006 /* ScheduledRideViews.swift */; };
-		AD1BE911D837B07326A0D436 /* RydrPlaygroundUITestsLaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 265FF09425ED61B5DA8936B2 /* RydrPlaygroundUITestsLaunchTests.swift */; };
 		B7C274E53917519E55CCDBEB /* CashHubSignupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AACF99F1403DF0942634997 /* CashHubSignupView.swift */; };
 		BB840A852B971A1E04ACECEB /* HelpArticleStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E8E2267E399131032338D17 /* HelpArticleStore.swift */; };
 		BCF872AB9A530C391CE13EB3 /* ScheduleCallRequestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0EFFE4C283D14A5F1A2CE1 /* ScheduleCallRequestView.swift */; };
@@ -88,6 +87,7 @@
 		C9244E84BC2788F5E4CA5AB3 /* Styles.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1165D5996ECE830FDF98AAF /* Styles.swift */; };
 		CBF3EBC9C85C41C142C65758 /* PaymentScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3DC279138870D7F319633A /* PaymentScreenView.swift */; };
 		CCAA33DFA03CF897765DBA07 /* SignupCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4E1E7A9EE7AA353BF662043 /* SignupCoordinator.swift */; };
+		CD873681628E4D3F95313B21 /* CardSaveAttempt.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD873681628E4D3F95313B22 /* CardSaveAttempt.swift */; };
 		D84927A9DD72D486C2F9FB7B /* HelpSearchResultsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 980DF2E7D60B8E15E8475D59 /* HelpSearchResultsView.swift */; };
 		D917BFB62E04AEB900F44272 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = D917BFB52E04AEB900F44272 /* GoogleSignIn */; };
 		D917BFB82E04AEB900F44272 /* GoogleSignInSwift in Frameworks */ = {isa = PBXBuildFile; productRef = D917BFB72E04AEB900F44272 /* GoogleSignInSwift */; };
@@ -134,7 +134,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		CD873681628E4D3F95313B22 /* CardSaveAttempt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardSaveAttempt.swift; sourceTree = "<group>"; };
 		02F57963D5A8B8EC4332266F /* TermsAndVerificationView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TermsAndVerificationView.swift; sourceTree = "<group>"; };
 		0395430CE916993430C1E509 /* SplashCoordinatorView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SplashCoordinatorView.swift; sourceTree = "<group>"; };
 		048C273382D125D833EEFCF9 /* RideChatView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RideChatView.swift; sourceTree = "<group>"; };
@@ -175,7 +174,6 @@
 		5F6BE46F6F6C5FE5CA4622A9 /* RydrRideProgressMapView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RydrRideProgressMapView.swift; sourceTree = "<group>"; };
 		61C1E1A68C2D4C2B91287131 /* RiderRidePreferences.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RiderRidePreferences.swift; sourceTree = "<group>"; };
 		68B71E792E9A100100C0D3F1 /* GoogleService-Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
-		8B9F00012F00000100C0DE01 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		69EB15B8CD81D6C4D18B4448 /* UploadBox.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UploadBox.swift; sourceTree = "<group>"; };
 		6C2F41A7B8B64D0F8D4A6D99 /* RydrPlayground/Assets/Sounds/trip-transition-chime.mp3 */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = audio.mp3; path = "RydrPlayground/Assets/Sounds/trip-transition-chime.mp3"; sourceTree = "<group>"; };
 		6C2F41A9B8B64D0F8D4A6D99 /* RydrPlayground/Assets/Sounds/ride-cancelled.mp3 */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = audio.mp3; path = "RydrPlayground/Assets/Sounds/ride-cancelled.mp3"; sourceTree = "<group>"; };
@@ -189,16 +187,17 @@
 		850F4A849DEA82B46153FB77 /* RydrMapView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RydrMapView.swift; sourceTree = "<group>"; };
 		8569111A9E82A8E19B4DE8FB /* AddLocationSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AddLocationSheet.swift; sourceTree = "<group>"; };
 		8A235A9CB9FE9B96E954E779 /* UserViewModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UserViewModel.swift; sourceTree = "<group>"; };
+		8B9F00012F00000100C0DE01 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		8E8E2267E399131032338D17 /* HelpArticleStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HelpArticleStore.swift; sourceTree = "<group>"; };
 		8F7A9EE4B2242D6C047E0DAF /* RydrPlaygroundApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RydrPlaygroundApp.swift; sourceTree = "<group>"; };
 		941FECF16AF9F4B7F928EB95 /* PhoneVerificationView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhoneVerificationView.swift; sourceTree = "<group>"; };
 		980DF2E7D60B8E15E8475D59 /* HelpSearchResultsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HelpSearchResultsView.swift; sourceTree = "<group>"; };
-		A729798422E72CCD06AF8641 /* RydrPlaygroundUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RydrPlaygroundUITests.swift; sourceTree = "<group>"; };
-		A823F3EC96FAD1F8AC3CA2E0 /* RiderIdentityVerificationService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RiderIdentityVerificationService.swift; sourceTree = "<group>"; };
-		A9D3B59B7136722D9EB30D2A /* RydrPlaygroundTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RydrPlaygroundTests.swift; sourceTree = "<group>"; };
 		A1E000000000000000000003 /* ScheduledRide.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScheduledRide.swift; sourceTree = "<group>"; };
 		A1E000000000000000000005 /* ScheduledRideManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScheduledRideManager.swift; sourceTree = "<group>"; };
 		A1E000000000000000000006 /* ScheduledRideViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScheduledRideViews.swift; sourceTree = "<group>"; };
+		A729798422E72CCD06AF8641 /* RydrPlaygroundUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RydrPlaygroundUITests.swift; sourceTree = "<group>"; };
+		A823F3EC96FAD1F8AC3CA2E0 /* RiderIdentityVerificationService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RiderIdentityVerificationService.swift; sourceTree = "<group>"; };
+		A9D3B59B7136722D9EB30D2A /* RydrPlaygroundTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RydrPlaygroundTests.swift; sourceTree = "<group>"; };
 		AE7F150DACBCB949A66F8EE5 /* View+Extension.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "View+Extension.swift"; sourceTree = "<group>"; };
 		AEB6F289F9BBFFB1D2FD10ED /* RydrBankSummary.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RydrBankSummary.swift; sourceTree = "<group>"; };
 		AF0EFFE4C283D14A5F1A2CE1 /* ScheduleCallRequestView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScheduleCallRequestView.swift; sourceTree = "<group>"; };
@@ -211,6 +210,7 @@
 		C80DFFA0B31FD7C4AC0B88A0 /* AppDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		CBE2D657045BE016F4304A68 /* RideDisputeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RideDisputeView.swift; sourceTree = "<group>"; };
 		CC47D4E054870E30C12456B5 /* VehicleImageView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VehicleImageView.swift; sourceTree = "<group>"; };
+		CD873681628E4D3F95313B22 /* CardSaveAttempt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardSaveAttempt.swift; sourceTree = "<group>"; };
 		D99FB1A4CEA99CB2FBD3FD66 /* ProfileView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		D9A571E42DF9C6A900C04006 /* RydrPlayground.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RydrPlayground.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D9A571F22DF9C6AB00C04006 /* RydrPlaygroundTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RydrPlaygroundTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -943,7 +943,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = RydrPlayground/RydrPlayground.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 29;
+				CURRENT_PROJECT_VERSION = 30;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = DTD5H7A5FS;
 				ENABLE_PREVIEWS = YES;
@@ -964,8 +964,8 @@
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
-				INFOPLIST_KEY_UIStatusBarStyle = "";
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;
+				INFOPLIST_KEY_UIStatusBarStyle = "";
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
@@ -995,7 +995,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = RydrPlayground/RydrPlayground.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 29;
+				CURRENT_PROJECT_VERSION = 30;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = DTD5H7A5FS;
 				ENABLE_PREVIEWS = YES;
@@ -1016,8 +1016,8 @@
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
-				INFOPLIST_KEY_UIStatusBarStyle = "";
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;
+				INFOPLIST_KEY_UIStatusBarStyle = "";
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";

@@ -45,6 +45,7 @@ interface RideDoc {
   pickupGeoPoint?: CoordinateLike;
   pickupEtaTwoMinuteNotifiedAt?: unknown;
   scheduledRideId?: string;
+  stopChange?: { id: string; status: string; expiresAtMs: number };
 }
 
 interface CoordinateLike {
@@ -112,6 +113,23 @@ export const onRideUpdated = onDocumentWritten("rides/{rideId}", async (event) =
   const afterStatus = normalizeStatus(after.status);
   const beforePayment = before?.paymentStatus ?? "pending";
   const afterPayment = after.paymentStatus ?? "pending";
+
+  const stopRequest = after.stopChange;
+  if (driverId && stopRequest?.status === "pending" && stopRequest.id !== before?.stopChange?.id &&
+      stopRequest.expiresAtMs > Date.now()) {
+    const current = (await db.collection("rides").doc(rideId).get()).data() as RideDoc | undefined;
+    if (current?.driverId === driverId && current.stopChange?.id === stopRequest.id && current.stopChange.status === "pending") {
+      await sendPushToUser({
+        notificationId: `ride_stop_${stopRequest.id}`,
+        expiresAtMs: stopRequest.expiresAtMs,
+        audience: "driver",
+        uid: driverId,
+        title: "Incoming stop request",
+        body: "Open the Driver app to review the added stop and estimated fare adjustment.",
+        route: { type: "rideStopRequested", target: "activeRide", rideId, requestId: stopRequest.id }
+      });
+    }
+  }
 
   if (beforeStatus !== afterStatus && after.scheduledRideId) {
     const scheduledRef = db.collection("scheduledRideRequests").doc(after.scheduledRideId);

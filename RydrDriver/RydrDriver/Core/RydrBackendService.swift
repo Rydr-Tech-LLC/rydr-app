@@ -133,6 +133,12 @@ enum RydrBackendService {
         }
     }
 
+    static func decideAddedStop(rideId: String, requestId: String, accept: Bool) async throws {
+        try await sendAuthenticatedJSON(path: "/rides/\(rideId)/stops/decision", body: [
+            "requestId": requestId, "decision": accept ? "accepted" : "declined"
+        ])
+    }
+
     static func drivingAccess() async throws -> DriverDrivingAccess {
         guard let request = try await makeAuthenticatedRequest(path: "/driver/driving-access", method: "POST", body: [String: String]()) else { throw URLError(.badURL) }
         let (data, response) = try await URLSession.shared.data(for: request)

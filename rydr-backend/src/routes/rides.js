@@ -13,6 +13,7 @@ const { submitRideRating } = require("../services/rideRatingService");
 const { createRideRequest, dispatchAuthorizedRequest } = require("../services/rideRequestService");
 const { createRideMatchSession } = require("../services/rideMatchService");
 const { resolvePaymentFailure } = require("../services/adminFinancialService");
+const { quoteRideStop, requestRideStop, decideRideStop } = require("../services/rideStopService");
 
 const router = express.Router();
 
@@ -157,6 +158,21 @@ router.post("/:rideId/dispatch/refresh", async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+router.post("/:rideId/stops/quote", async (req, res, next) => {
+  try {
+    res.json(await quoteRideStop({ rideId: req.params.rideId, uid: req.firebaseUid, payload: req.body }));
+  } catch (err) { next(err); }
+});
+router.post("/:rideId/stops/request", async (req, res, next) => {
+  try {
+    res.json(await requestRideStop({ rideId: req.params.rideId, uid: req.firebaseUid, quoteId: req.body?.quoteId }));
+  } catch (err) { next(err); }
+});
+router.post("/:rideId/stops/decision", async (req, res, next) => {
+  try {
+    res.json(await decideRideStop({ rideId: req.params.rideId, uid: req.firebaseUid, requestId: req.body?.requestId, decision: req.body?.decision }));
+  } catch (err) { next(err); }
 });
 router.post("/:rideId/transition", async (req, res, next) => {
   try {

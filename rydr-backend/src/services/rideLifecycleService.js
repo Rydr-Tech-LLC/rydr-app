@@ -336,6 +336,9 @@ async function transitionRide({ rideId, action, uid, reason, requestId, queued =
     }
     if (action === "arrive_stop") update.stopWaitStartedAt = ride.stopWaitStartedAt || now;
     if (action === "leave_stop") update.stopWaitEndedAt = now;
+    if (policy.finalizes && ride.stopChange?.status === "pending") {
+      update.stopChange = { ...ride.stopChange, status: "expired", decidedAt: now };
+    }
     if (action === "promote_queue") update.driverQueueStatus = "active";
     if (action.endsWith("cancel")) Object.assign(update, {
       driverQueueStatus: "cancelled",

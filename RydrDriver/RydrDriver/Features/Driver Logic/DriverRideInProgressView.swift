@@ -10,6 +10,7 @@ import MapKit
 import CoreLocation
 import Combine
 import FirebaseAuth
+import UIKit
 
 private enum DriverRideLifecyclePhase {
     case accepted
@@ -75,6 +76,9 @@ struct DriverRideInProgressView: View {
     @State private var didPublishPickupPaidWait = false
     @State private var pendingRidePreferences: DriverVisibleRidePreferences?
     @State private var presentedRidePreferencesRideId: String?
+    @State private var stopResponseInFlight = false
+    @State private var answeredStopId: String?
+    @State private var stopResponseError: String?
 
     private let arrivalThresholdMeters: CLLocationDistance = 250
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -93,6 +97,18 @@ struct DriverRideInProgressView: View {
             .padding(.horizontal, 16)
                 .padding(.bottom, 14)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+
+            if let offer = visibleStopRequest {
+                stopRequestCard(offer)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .zIndex(1)
+            }
+        }
+        .onChange(of: visibleStopRequest?.id, initial: true) { _, id in
+            stopResponseError = nil
+            if id != nil { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
         }
         .onAppear {
             camera = .region(region)
@@ -189,6 +205,59 @@ struct DriverRideInProgressView: View {
             .presentationDetents([.medium])
             .interactiveDismissDisabled()
         }
+    }
+
+    private var visibleStopRequest: DriverStopRequest? {
+        guard let request = ride.stopRequest, request.id != answeredStopId,
+              request.expiresAt > now, ["inProgress", "navigatingToDropoff"].contains(ride.normalizedStatus) else { return nil }
+        return request
+    }
+
+    private func stopRequestCard(_ offer: DriverStopRequest) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Incoming stop request", systemImage: "mappin.circle.fill")
+                    .font(.headline)
+                Spacer()
+                Text("\(max(0, Int(ceil(offer.expiresAt.timeIntervalSince(now)))))s")
+                    .monospacedDigit().foregroundStyle(.secondary)
+                    .accessibilityLabel("Time remaining")
+            }
+            Text(offer.name).font(.title3.bold())
+            Label("\(Int(ceil(offer.addedSeconds / 60))) min · \((offer.addedMeters / 1_609.344).formatted(.number.precision(.fractionLength(1)))) mi added", systemImage: "clock")
+                .font(.subheadline)
+            LabeledContent("Estimated additional earnings", value: stopCurrency(offer.driverAdjustmentCents))
+            LabeledContent("Estimated rider fare increase", value: stopCurrency(offer.riderAdjustmentCents))
+            if let stopResponseError { Text(stopResponseError).font(.footnote).foregroundStyle(.red) }
+            HStack {
+                Button("Decline", role: .destructive) { sendStopResponse(offer, accept: false) }
+                    .buttonStyle(.bordered)
+                Button("Accept stop") { sendStopResponse(offer, accept: true) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.red)
+            }
+            .disabled(stopResponseInFlight)
+        }
+        .padding(16)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+    }
+
+    private func sendStopResponse(_ offer: DriverStopRequest, accept: Bool) {
+        guard !stopResponseInFlight else { return }
+        stopResponseInFlight = true
+        stopResponseError = nil
+        Task {
+            defer { stopResponseInFlight = false }
+            do {
+                try await RydrBackendService.decideAddedStop(rideId: ride.id, requestId: offer.id, accept: accept)
+                answeredStopId = offer.id
+            } catch { stopResponseError = error.localizedDescription }
+        }
+    }
+
+    private func stopCurrency(_ cents: Int) -> String {
+        (Double(cents) / 100).formatted(.currency(code: "USD"))
     }
 
     private func presentRidePreferencesIfNeeded() {

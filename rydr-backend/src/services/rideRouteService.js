@@ -111,10 +111,17 @@ async function calculateAndStoreRideRouteEstimate({ rideId, uid, departureDate, 
     updatedAt: now
   };
 
-  const batch = db.batch();
-  if (rideSnap.exists) batch.set(rideRef, update, { merge: true });
-  if (requestSnap.exists) batch.set(requestRef, update, { merge: true });
-  await batch.commit();
+  await db.runTransaction(async (tx) => {
+    const [latestRide, latestRequest, latestOutcome] = await Promise.all([tx.get(rideRef), tx.get(requestRef), tx.get(outcomeRef)]);
+    if (latestOutcome.exists) throw error("A finalized ride route cannot be recalculated.", 409);
+    const latestChange = latestRide.data()?.stopChange;
+    if (latestChange?.status === "accepted" &&
+        (ride.stopChange?.status !== "accepted" || ride.stopChange.id !== latestChange.id)) {
+      throw error("The ride route changed. Refresh your trip.", 409);
+    }
+    if (latestRide.exists) tx.set(rideRef, update, { merge: true });
+    if (latestRequest.exists) tx.set(requestRef, update, { merge: true });
+  });
 
   return {
     provider: "apple_maps",

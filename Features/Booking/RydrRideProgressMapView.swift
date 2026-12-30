@@ -8,6 +8,7 @@ struct RydrRideProgressMapView: View {
     let driverCoordinate: CLLocationCoordinate2D
     let pickupCoordinate: CLLocationCoordinate2D?
     let dropoffCoordinate: CLLocationCoordinate2D?
+    var stopCoordinate: CLLocationCoordinate2D? = nil
     let routeCoordinates: [CLLocationCoordinate2D]
 
     var body: some View {
@@ -34,6 +35,10 @@ struct RydrRideProgressMapView: View {
                 Annotation("Drop-off", coordinate: dropoffCoordinate, anchor: .bottom) {
                     RydrRideProgressPin(kind: .dropoff)
                 }
+            }
+            if let stopCoordinate {
+                Marker("Added stop", systemImage: "mappin", coordinate: stopCoordinate)
+                    .tint(.orange)
             }
         }
         .mapControls {

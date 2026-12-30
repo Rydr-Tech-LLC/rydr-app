@@ -20,6 +20,7 @@ export type NotificationAudience = "rider" | "driver";
 /** Matches NotificationRoute/DriverNotificationRoute's `type` field on the client. */
 export type NotificationType =
   | "newRideRequest"
+  | "rideStopRequested"
   | "rideAccepted"
   | "driverArrived"
   | "rideStarted"
@@ -51,6 +52,7 @@ export interface NotificationRouteData {
 
 export interface SendPushArgs {
   notificationId?: string;
+  expiresAtMs?: number;
   audience: NotificationAudience;
   uid: string;
   title: string;
@@ -143,6 +145,15 @@ export async function sendPushToUser(args: SendPushArgs): Promise<void> {
     };
 
     if (args.notificationId) message.apns = { ...message.apns, headers: { ...message.apns?.headers, "apns-collapse-id": args.notificationId.slice(0, 64) } };
+    if (args.expiresAtMs !== undefined) {
+      const remaining = args.expiresAtMs - Date.now();
+      if (remaining <= 0) {
+        await inboxRef.set({ pushStatus: "superseded" }, { merge: true });
+        return;
+      }
+      message.apns = { ...message.apns, headers: { ...message.apns?.headers, "apns-expiration": String(Math.floor(args.expiresAtMs / 1000)) } };
+      message.android = { ...message.android, ttl: remaining };
+    }
     const response = await messaging.sendEachForMulticast(message);
     await inboxRef.set({ pushStatus: response.successCount > 0 ? "sent" : "retry_pending", pushAcceptedDevices: response.successCount, pushFailedDevices: response.failureCount, lastPushAttemptAt: FieldValue.serverTimestamp() }, { merge: true });
 

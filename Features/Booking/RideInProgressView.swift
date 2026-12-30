@@ -13,6 +13,95 @@ import CoreLocation
 import FirebaseAuth
 import FirebaseFirestore
 
+private struct MidRideStopSheet: View {
+    @ObservedObject var rideManager: RideManager
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var completer = SearchCompleter()
+    @State private var query = ""
+    @State private var quote: RideStopChange?
+    @State private var busy = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let quote {
+                    Section("Proposed stop") {
+                        Text(quote.name)
+                        LabeledContent("Estimated fare increase", value: dollars(quote.riderAdjustmentCents))
+                        LabeledContent("New estimated fare", value: dollars(quote.estimatedRiderTotalCents))
+                        LabeledContent("Added drive time", value: "\(Int(ceil(quote.addedSeconds / 60))) min")
+                        Text("Your driver can accept or decline. Time waiting at the stop can affect the final fare.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Section {
+                        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                            Button("Request stop") { Task { await send(quote) } }
+                                .disabled(busy || timeline.date >= quote.expiresAt)
+                            if timeline.date >= quote.expiresAt {
+                                Text("This estimate expired. Select the stop again for an updated fare.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        Button("Choose another location") { self.quote = nil; errorMessage = nil }
+                            .disabled(busy)
+                    }
+                } else {
+                    TextField("Search for a stop", text: $query)
+                        .textInputAutocapitalization(.words)
+                        .onChange(of: query) { _, value in completer.setQuery(value) }
+                    ForEach(Array(completer.results.enumerated()), id: \.offset) { _, result in
+                        Button {
+                            Task { await select(result) }
+                        } label: {
+                            VStack(alignment: .leading) {
+                                Text(result.title)
+                                if !result.subtitle.isEmpty { Text(result.subtitle).font(.caption).foregroundStyle(.secondary) }
+                            }
+                        }
+                        .disabled(busy)
+                    }
+                }
+                if busy { ProgressView() }
+                if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+            }
+            .navigationTitle("Add a stop")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .onAppear {
+                completer.setRegion(.init(center: rideManager.liveDriverCoordinate, span: .init(latitudeDelta: 0.3, longitudeDelta: 0.3)))
+            }
+        }
+    }
+
+    private func select(_ completion: MKLocalSearchCompletion) async {
+        guard !busy else { return }
+        busy = true
+        errorMessage = nil
+        defer { busy = false }
+        do {
+            let response = try await MKLocalSearch(request: .init(completion: completion)).start()
+            guard let item = response.mapItems.first else { throw URLError(.resourceUnavailable) }
+            let address = [completion.title, completion.subtitle].filter { !$0.isEmpty }.joined(separator: ", ")
+            quote = try await rideManager.quoteStop(name: address, coordinate: item.placemark.coordinate)
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func send(_ change: RideStopChange) async {
+        guard !busy else { return }
+        busy = true
+        errorMessage = nil
+        defer { busy = false }
+        do {
+            try await rideManager.requestStop(change)
+            dismiss()
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func dollars(_ cents: Int) -> String {
+        (Double(cents) / 100).formatted(.currency(code: "USD"))
+    }
+}
+
 struct RideInProgressView: View {
     @ObservedObject var rideManager: RideManager
     @Environment(\.dismiss) private var dismiss
@@ -29,6 +118,8 @@ struct RideInProgressView: View {
     @State private var showPaymentSheet = false
     @State private var showNotesSheet = false
     @State private var showTripOptionsSheet = false
+    @State private var showAddStopSheet = false
+    @State private var presentStopPicker = false
     @State private var pickupNotes = ""
     @State private var gateCode = ""
     @State private var showEnd = false
@@ -72,7 +163,9 @@ struct RideInProgressView: View {
             .sheet(isPresented: $showNotesSheet) {
                 PickupNotesSheet(pickupNotes: $pickupNotes, gateCode: $gateCode)
             }
-            .sheet(isPresented: $showTripOptionsSheet) {
+            .sheet(isPresented: $showTripOptionsSheet, onDismiss: {
+                if showAddStopSheet { showAddStopSheet = false; presentStopPicker = true }
+            }) {
                 TripOptionsSheet(
                     cancelTitle: cancelTitle,
                     onPayment: {
@@ -87,7 +180,10 @@ struct RideInProgressView: View {
                     },
                     onChangePickup: { showTripOptionsSheet = false },
                     onChangeDropoff: { showTripOptionsSheet = false },
-                    onAddStop: { showTripOptionsSheet = false },
+                    onAddStop: canAddStop ? {
+                        showAddStopSheet = true
+                        showTripOptionsSheet = false
+                    } : nil,
                     onPickupNotes: {
                         showTripOptionsSheet = false
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -114,6 +210,9 @@ struct RideInProgressView: View {
                     }
                 )
                 .presentationDetents([.medium])
+            }
+            .sheet(isPresented: $presentStopPicker) {
+                MidRideStopSheet(rideManager: rideManager)
             }
             .sheet(isPresented: $showEnd) {
                 EndRideView(
@@ -201,6 +300,7 @@ struct RideInProgressView: View {
                 topStatusHeader
                 driverSummaryCard
                 phaseInfoCard
+                stopRequestStatus
                 mapSection
                 tripMetricsCard
                 primaryActionsRow
@@ -211,6 +311,30 @@ struct RideInProgressView: View {
             .padding(.bottom, 16)
         }
         .background(Color(.systemGroupedBackground))
+    }
+
+    private var canAddStop: Bool {
+        rideManager.currentRide?.status == .enRouteToDropoff && rideManager.tripStopCoordinate == nil &&
+        !(rideManager.stopChange.map { $0.status == "pending" && $0.expiresAt > Date() } ?? false)
+    }
+
+    @ViewBuilder
+    private var stopRequestStatus: some View {
+        if let stop = rideManager.stopChange, rideManager.currentRide?.status == .enRouteToDropoff {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let label = switch stop.status {
+                case "accepted": "Stop accepted: \(stop.name)"
+                case "declined": "Your driver declined the stop. Your trip is unchanged."
+                case "pending" where stop.expiresAt > context.date: "Waiting for your driver to approve \(stop.name)."
+                default: "The stop request expired. Your trip is unchanged."
+                }
+                Label(label, systemImage: stop.status == "accepted" ? "checkmark.circle" : "mappin.circle")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .background(.background, in: RoundedRectangle(cornerRadius: 18))
+            }
+        }
     }
 
     // MARK: – UI blocks
@@ -500,7 +624,7 @@ struct RideInProgressView: View {
 
     private var tripMetricsCard: some View {
         HStack(spacing: 0) {
-            metricColumn(value: mapEtaText, label: rideManager.currentRide?.status == .enRouteToDropoff ? "to drop-off" : "away")
+            metricColumn(value: mapEtaText, label: rideManager.isAtOrHeadingToStop ? "to stop" : rideManager.currentRide?.status == .enRouteToDropoff ? "to drop-off" : "away")
             Divider().frame(height: 32)
             metricColumn(value: distanceText, label: rideManager.currentRide?.status == .enRouteToDropoff ? "remaining" : "from you")
             Divider().frame(height: 32)
@@ -620,6 +744,7 @@ struct RideInProgressView: View {
             driverCoordinate: rideManager.liveDriverCoordinate,
             pickupCoordinate: rideManager.pickupCoordinate,
             dropoffCoordinate: rideManager.dropoffCoordinate,
+            stopCoordinate: rideManager.isAtOrHeadingToStop ? rideManager.tripStopCoordinate : nil,
             routeCoordinates: legPolyline ?? []
         )
     }
@@ -633,9 +758,11 @@ struct RideInProgressView: View {
         case .waitingForRider?:
             return nil
         case .enRouteToDropoff?:
-            guard let pickup = rideManager.pickupCoordinate,
-                  let drop = rideManager.dropoffCoordinate else { return nil }
-            return [pickup, drop]
+            if rideManager.isAtOrHeadingToStop, let stop = rideManager.tripStopCoordinate {
+                return [rideManager.liveDriverCoordinate, stop]
+            }
+            guard let pickup = rideManager.pickupCoordinate, let dropoff = rideManager.dropoffCoordinate else { return nil }
+            return [pickup, dropoff]
         default:
             return nil
         }
@@ -688,6 +815,10 @@ struct RideInProgressView: View {
                 ? "\(driver) is waiting at pickup"
                 : "Paid wait time is now active"
         case .enRouteToDropoff?:
+            if ["arrivedAtStop", "waitingAtStop"].contains(rideManager.tripNavigationStatus ?? "") {
+                return "Your driver is waiting at the added stop"
+            }
+            if rideManager.isAtOrHeadingToStop { return "Your driver is on the way to the added stop" }
             return "You're on your way to drop-off"
         default:
             return "Getting the latest ride status"
@@ -792,7 +923,7 @@ struct RideInProgressView: View {
     private var activeDestinationCoordinate: CLLocationCoordinate2D? {
         switch rideManager.currentRide?.status {
         case .enRouteToDropoff?:
-            return rideManager.dropoffCoordinate
+            return rideManager.isAtOrHeadingToStop ? rideManager.tripStopCoordinate : rideManager.dropoffCoordinate
         default:
             return rideManager.pickupCoordinate
         }
@@ -958,7 +1089,7 @@ struct RideInProgressView: View {
         var onOpenMaps: () -> Void
         var onChangePickup: () -> Void
         var onChangeDropoff: () -> Void
-        var onAddStop: () -> Void
+        var onAddStop: (() -> Void)?
         var onPickupNotes: () -> Void
         var onReport: () -> Void
         var onCancel: () -> Void
@@ -975,7 +1106,7 @@ struct RideInProgressView: View {
                     Section {
                         optionRow("mappin.and.ellipse", "Change pickup", action: onChangePickup)
                         optionRow("flag.checkered", "Change drop-off", action: onChangeDropoff)
-                        optionRow("plus", "Add stop", action: onAddStop)
+                        if let onAddStop { optionRow("plus", "Add stop", action: onAddStop) }
                     }
 
                     Section {
