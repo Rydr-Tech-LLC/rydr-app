@@ -3,9 +3,9 @@
 import SmsInvitations from "./SmsInvitations";
 import { useCallback, useEffect, useState } from "react";
 import { useWorkspace } from "@/components/WorkspaceContext";
-import { matchesContact, smsBody, smsLimit } from "@/lib/sms";
+import { smsBody, smsLimit } from "@/lib/sms";
 
-type Person = { id: string; revision: string; name: string; phone: string; beta: boolean; promo: boolean; role: string; ending: string; status: string };
+import RecipientPicker, {type Person} from "./RecipientPicker";
 type Counts = Record<string, number>;
 type History = { id: string; at: string; body: string; status: string; size: number; counts: Counts };
 type Offer = { id: string; revision: number; title: string; copy: string; role: string; approvedOnly: boolean };
@@ -22,7 +22,6 @@ export default function SmsComposer() {
   const [offerId, setOfferId] = useState("");
   const [role, setRole] = useState("");
   const [status, setStatus] = useState("approved");
-  const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -38,17 +37,21 @@ export default function SmsComposer() {
   }, [workspace]);
   useEffect(() => { void load(); }, [load]);
   const offer = promo ? data?.promotions?.find(item => item.id === offerId) : undefined;
-  const audience = (data?.recipients ?? []).filter(p =>
-    (promo ? p.promo && offer?.role === p.role && (!offer.approvedOnly || p.status === "approved") : p.beta)
-    && (!role || role === p.role) && (!status || status === p.status));
-  const visible = audience.filter(p => matchesContact(p.name, p.phone, query));
-  const recipients = audience.filter(p => selected.includes(p.id));
+  const directory = new Map<string, Person>();
+  for (const person of data?.recipients ?? []) {
+    if ((role && role !== person.role) || (status && status !== person.status)) continue;
+    const key = person.phone ? [person.phone,person.role,person.name.toLowerCase()].join("|") : person.id;
+    const prior = directory.get(key);
+    if (!prior || (promo ? person.promo : person.beta)) directory.set(key,person);
+  }
+  const audience = [...directory.values()];
+  const recipients = audience.filter(p => selected.includes(p.id) && (promo ? p.promo : p.beta));
   const unique = [...new Map(recipients.map(p => [p.phone, p])).values()];
   const preview = smsBody([offer?.copy, text.trim()].filter(Boolean).join(" ") || "Your message…");
   const canReview = data?.sender?.ready && unique.length && preview.length <= 600 &&
     (promo ? offer && data.sender.marketing : text.trim());
   function changeKind(marketing: boolean) {
-    setPromo(marketing); setOfferId(""); setSelected([]); setRole(""); setStatus("approved"); setText(""); setQuery("");
+    setPromo(marketing); setOfferId(""); setSelected([]); setRole(""); setStatus("approved"); setText("");
   }
   async function send() {
     if (!review || busy) return;
@@ -83,7 +86,7 @@ export default function SmsComposer() {
       <button disabled={busy} className="font-semibold underline" onClick={() => { setReview(""); setSelected([]); setError(""); void load(); }}>Refresh status</button>
     </div>}
     <div className="grid items-start gap-5 lg:grid-cols-2">
-      <fieldset disabled={!!review || busy} className="mc-panel min-w-0 space-y-4">
+      <fieldset disabled={!!review || busy} className="mc-panel relative z-10 min-w-0 space-y-4 !overflow-visible">
         <div className="mc-segment w-fit">
           <button aria-pressed={!promo} onClick={() => promo && changeKind(false)}>Beta update</button>
           <button aria-pressed={promo} onClick={() => !promo && changeKind(true)}>Promotion</button>
@@ -92,7 +95,7 @@ export default function SmsComposer() {
           <label className="block text-sm font-semibold">Active promotion
             <select className={field + " mt-2"} value={offerId} onChange={e => {
               const next = data?.promotions.find(item => item.id === e.target.value);
-              setOfferId(e.target.value); setRole(next?.role ?? ""); setStatus("approved"); setSelected([]); setText(""); setQuery("");
+              setOfferId(e.target.value); setRole(next?.role ?? ""); setStatus("approved"); setSelected([]); setText("");
             }}>
               <option value="">{data?.promotions?.length ? "Choose a promotion" : "No eligible active promotions"}</option>
               {data?.promotions?.map(item => <option key={item.id} value={item.id}>{item.title} · {item.role}s</option>)}
@@ -101,36 +104,24 @@ export default function SmsComposer() {
           <p className="text-xs leading-5 text-muted">Only active offers for all or beta participants appear. Selecting one adds its title, code if applicable, and expiration. Sending a text does not issue a reward.</p>
           {!data?.sender?.marketing && <p className="text-xs text-amber-800">Sending requires Twilio approval for marketing.</p>}
         </div>}
-        <h2 className="font-semibold">Choose recipients · {unique.length} unique numbers</h2>
-        <p className="text-xs leading-5 text-muted">Only contacts opted into {promo ? "promotional texts" : "beta updates"} appear. Search keeps your selections. Changing role or status clears them.</p>
+        <h2 className="font-semibold">Recipients <span className="ml-2 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600">{unique.length} selected</span></h2>
+        <p className="text-xs leading-5 text-muted">Search the waitlist, riders and drivers. Only contacts with permission for {promo ? "promotional texts" : "beta updates"} can be selected.</p>
         <div className="flex gap-2">
           <select disabled={!!offer} aria-label="Role" className={field} value={role} onChange={e => { setRole(e.target.value); setSelected([]); }}>
             <option value="">All roles</option><option value="rider">Riders</option><option value="driver">Drivers</option>
           </select>
           <select disabled={offer?.approvedOnly} aria-label="Application status" className={field} value={status} onChange={e => { setStatus(e.target.value); setSelected([]); }}>
-            <option value="approved">Approved</option><option value="pending">Pending</option><option value="">All statuses</option>
+            <option value="approved">Approved</option><option value="pending">Pending</option><option value="">All statuses</option><option value="rejected">Rejected</option><option value="inactive">Inactive</option>
           </select>
         </div>
-        <input className={field} aria-label="Search recipients" type="search" placeholder="Search by name or phone number" value={query} onChange={e => { setQuery(e.target.value); }} />
-        <div className="flex justify-between text-xs text-fuchsia-800">
-          <button disabled={!visible.length} onClick={() => setSelected([...new Set([...selected, ...visible.map(p => p.id)])])}>Select all ({visible.length})</button>
-          <button onClick={() => setSelected([])}>Clear selection</button>
-        </div>
-        <div className="max-h-72 overflow-auto">
-          {visible.length === 0 && <p className="py-5 text-sm text-muted">{data ? "No opted-in contacts match these filters." : "Loading…"}</p>}
-          {visible.map(p => <label key={p.id} className="flex items-center gap-3 border-t border-line py-3 text-sm">
-            <input type="checkbox" checked={selected.includes(p.id)}
-              onChange={e => setSelected(e.target.checked ? [...selected, p.id] : selected.filter(id => id !== p.id))} />
-            <span>{p.name} · •••• {p.ending}<span className="block text-xs capitalize text-muted">{p.role} · {p.status}</span></span>
-          </label>)}
-        </div>
+        <RecipientPicker key={[role,status,offerId,promo,review].join(":")} people={audience} selected={selected} promo={promo} change={setSelected}/>
         <label className="block text-sm font-semibold">{promo ? "Additional message (optional)" : "Message"}
           <textarea id="sms-text" className={field + " mt-2 font-normal"} rows={4} maxLength={500} value={text} onChange={e => setText(e.target.value)} placeholder="Enter your beta update…" />
         </label>
       </fieldset>
-      <section className="mc-panel space-y-4">
+      <section className="mc-panel space-y-4 !bg-gradient-to-br from-white via-white to-fuchsia-50">
         <h2 className="font-semibold">{review ? "Confirm your text" : "SMS preview"}</h2>
-        <p className="whitespace-pre-wrap break-words rounded-2xl rounded-bl-sm bg-fuchsia-50 p-4 text-sm leading-6">{preview}</p>
+        <p className="whitespace-pre-wrap break-words ml-auto max-w-[88%] rounded-3xl rounded-br-md bg-slate-900 px-5 py-4 text-sm leading-6 text-white shadow-sm">{preview}</p>
         <p className="text-xs leading-5 text-muted">{preview.length} characters including sender and opt-out. Twilio charges per segment. Long messages and emoji can increase costs. Duplicate numbers receive one text.</p>
         {preview.length > 600 && <p role="alert">Shorten the message to 600 characters or fewer.</p>}
         {unique.length > smsLimit && <p className="text-xs text-muted">Keep this tab open for all {Math.ceil(unique.length / smsLimit)} batches of up to {smsLimit} texts.</p>}

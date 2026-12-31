@@ -26,7 +26,25 @@ export function matchesContact(name: string, phone: string, query: string) {
     const digits = term.replace(/\D/g, "");
     return !!digits && phone.replace(/\D/g, "").includes(digits);
   }
-  return name.toLowerCase().replace(/\s+/g, " ").includes(term);
+  return name.trim().toLowerCase().replace(/\s+/g, " ").split(" ").some((_, i, parts) =>
+    parts.slice(i).join(" ").startsWith(term));
+}
+
+export function directoryPerson(source: string, data: Record<string, any>) {
+  if (source === "betaWaitlist") return data;
+  const driver = source === "drivers";
+  const active = (data.accountStatus ?? "active") === "active" && !data.disabled && !data.deletedAt;
+  return {
+    ...data, role:driver ? "driver" : "rider",
+    phoneNumber:data.phoneE164 || data.phoneNumber,
+    status:active ? (driver ? data.driverApprovalStatus ?? "pending" : "approved") : "inactive",
+  };
+}
+
+export function directoryName(data: Record<string, any>) {
+  const pair = [data.firstName || data.legalFirstName, data.lastName || data.legalLastName]
+    .filter(Boolean).join(" ").trim();
+  return String(pair || data.legalName || data.displayName || "Name unavailable").trim().replace(/\s+/g," ");
 }
 
 export function smsPromotion(data: Record<string, any>, now = Date.now()) {

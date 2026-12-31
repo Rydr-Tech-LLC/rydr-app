@@ -116,3 +116,19 @@ test('promotions must be current, shareable and match the registered audience', 
     assert.equal(sms.smsPromotion({...p,...change},100),null);
   assert.equal(sms.smsPromotion(p,1000),null);
 });
+
+test('predictive results match first or last word prefixes and exclude interior letters',()=>{
+  for(const name of ['Nora Smith','Alex Nguyen','Nina Nunnally'])assert.ok(sms.matchesContact(name,phone,'n'));
+  assert.equal(sms.matchesContact('Janet Jones',phone,'n'),false);
+  assert.ok(sms.matchesContact('Jean Nelson',phone,'jean ne'));
+});
+test('account directory uses profile status, contact aliases and explicit consent',()=>{
+  const driver=sms.directoryPerson('drivers',{legalFirstName:'Nora',legalLastName:'Diaz',phoneE164:phone,driverApprovalStatus:'approved'});
+  assert.equal(sms.directoryName(driver),'Nora Diaz');
+  assert.equal(driver.role,'driver');
+  assert.equal(driver.status,'approved');
+  assert.equal(sms.eligiblePhone(driver),null);
+  const rider=sms.directoryPerson('riders',{...entry,accountStatus:'active'});
+  assert.equal(sms.eligiblePhone(rider),phone);
+  assert.equal(sms.eligiblePhone(sms.directoryPerson('riders',{...entry,accountStatus:'suspended'})),null);
+});

@@ -4,7 +4,7 @@ import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
 import { getAdminSession } from "@/lib/session";
 import { currentWorkspace } from "@/lib/workspace";
 import { getWorkspaceDb } from "@/lib/firebaseAdmin";
-import { consentVersion, promoConsentVersion, smsPromotion, eligiblePhone, smsBody, smsLimit } from "@/lib/sms";
+import { directoryPerson, directoryName, usNumber, smsPromotion, eligiblePhone, smsBody, smsLimit } from "@/lib/sms";
 import { sendText, smsConfig, senderReadiness } from "@/lib/twilioSms";
 
 export const maxDuration = 120;
@@ -22,27 +22,28 @@ export async function GET() {
   const context = await access();
   if (!context) return error("Live Beta admin access required.", 403);
   const { db } = context;
-  const [sender, people, recent, marketing, offers] = await Promise.all([
+  const fields = ["firstName","lastName","legalFirstName","legalLastName","legalName","displayName","phoneNumber","phoneE164",
+    "accountStatus","driverApprovalStatus","deletedAt","disabled","smsConsent","promoSmsConsent","smsOptOut","smsOptOutAt"];
+  const [sender, people, recent, riders, drivers, offers] = await Promise.all([
     senderReadiness(),
-    db.collection("betaWaitlist").where("smsConsent.version", "==", consentVersion).get(),
+    db.collection("betaWaitlist").get(),
     db.collection(history).orderBy("createdAt", "desc").limit(10).get(),
-    db.collection("betaWaitlist").where("promoSmsConsent.version", "==", promoConsentVersion).get(),
+    db.collection("riders").select(...fields).get(),
+    db.collection("drivers").select(...fields).get(),
     db.collection("promotions").where("status", "==", "active").get(),
   ]);
   const promotions = offers.docs.flatMap(doc => {
     const offer = smsPromotion(doc.data());
     return offer ? [{ ...offer, id: doc.id, revision: doc.updateTime.toMillis() }] : [];
   });
-  const contacts = new Map([...people.docs, ...marketing.docs].map(doc => [doc.id, doc]));
-  const recipients = [...contacts.values()].flatMap(doc => {
-    const data = doc.data();
-    const beta = eligiblePhone(data);
-    const promo = eligiblePhone(data, true);
-    const phone = beta || promo;
-    if (!phone) return [];
-    return [{ id: doc.id, name: [data.firstName, data.lastName].join(" ").trim(),
-      phone, beta: !!beta, promo: !!promo, role: data.role, status: data.status, ending: phone.slice(-4),
-      revision: digest(doc.id + doc.updateTime.toMillis()) }];
+  const recipients = [...people.docs,...riders.docs,...drivers.docs].flatMap(doc => {
+    const source = doc.ref.parent.id;
+    const data = directoryPerson(source,doc.data());
+    if (!["rider","driver"].includes(data.role) || data.deletedAt || data.accountStatus === "removed") return [];
+    const phone = usNumber(data.phoneNumber) ?? "";
+    return [{ id:source + ":" + doc.id, source, name:directoryName(data), phone, ending:phone.slice(-4),
+      beta:!!eligiblePhone(data), promo:!!eligiblePhone(data,true), role:data.role, status:data.status ?? "pending",
+      revision:digest(doc.id + doc.updateTime.toMillis()) }];
   });
   return NextResponse.json({ sender, recipients, promotions, recent: recent.docs.map(doc => {
     const { createdAt, body, counts, size, status } = doc.data();
@@ -64,7 +65,7 @@ export async function POST(request: NextRequest) {
   if (typeof input?.text !== "string" || (!isPromo && !input.text.trim()) || input.text.length > 500 ||
       typeof input.id !== "string" || !/^[a-f0-9-]{36}$/.test(input.id) ||
       !Array.isArray(input.people) || !input.people.length || input.people.length > smsLimit ||
-      input.people.some((item: any) => typeof item?.id !== "string" || !/^[\w-]{1,128}$/.test(item.id)))
+      input.people.some((item: any) => typeof item?.id !== "string" || !/^(?:(?:betaWaitlist|riders|drivers):)?[\w-]{1,128}$/.test(item.id)))
     return error("Choose eligible recipients and enter a message.");
   const sender = await senderReadiness(config);
   if (!sender.ready) return error(sender.message, 409);
@@ -72,7 +73,10 @@ export async function POST(request: NextRequest) {
   const { uid, db } = context;
   const record = db.collection(history).doc(input.id);
   const audit = db.collection("audits").doc();
-  const refs: DocumentReference[] = input.people.map((item: { id: string }) => db.collection("betaWaitlist").doc(item.id));
+  const refs: DocumentReference[] = input.people.map((item: { id: string }) => {
+    const [source,id] = item.id.includes(":") ? item.id.split(":") : ["betaWaitlist",item.id];
+    return db.collection(source).doc(id);
+  });
   const plan = await db.runTransaction(async tx => {
     if ((await tx.get(record)).exists) return null;
     const promotion = isPromo ? await tx.get(db.collection("promotions").doc(input.promotionId)) : null;
@@ -83,11 +87,12 @@ export async function POST(request: NextRequest) {
     const docs = await tx.getAll(...refs);
     const phones = new Set<string>();
     for (const doc of docs) {
-      const person: Record<string, unknown> = doc.data() ?? {};
+      const source = doc.ref?.parent.id ?? "betaWaitlist";
+      const person = directoryPerson(source,doc.data() ?? {});
       if (offer && (person.role !== offer.role || (offer.approvedOnly && person.status !== "approved"))) return null;
       const phone = eligiblePhone(person, isPromo);
       if (!phone || !doc.updateTime || !input.people.some((item: any) =>
-        item.id === doc.id && item.revision === digest(doc.id + doc.updateTime!.toMillis()))) return null;
+        (item.id === source + ":" + doc.id || (source === "betaWaitlist" && item.id === doc.id)) && item.revision === digest(doc.id + doc.updateTime!.toMillis()))) return null;
       phones.add(phone);
     }
     const createdAt = FieldValue.serverTimestamp();
