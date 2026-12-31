@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminSession } from "@/lib/session";
+import { getMissionControlSession } from "@/lib/session";
 import { writeAuditLog } from "@/lib/auditLog";
 import { duplicatePromotion, setPromotionStatus, type PromotionStatus } from "@/lib/promotions";
 
@@ -15,7 +15,7 @@ const statusByAction: Partial<Record<PromotionAction, PromotionStatus>> = {
 
 export async function POST(request: NextRequest, props: { params: Promise<{ promotionId: string }> }) {
   const params = await props.params;
-  const session = await getAdminSession();
+  const session = await getMissionControlSession();
   if (!session) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
   const body = (await request.json().catch(() => ({}))) as { action?: PromotionAction };

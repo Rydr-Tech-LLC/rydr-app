@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
-import { getAdminSession } from "@/lib/session";
+import { getMissionControlSession } from "@/lib/session";
 import { getControlDb } from "@/lib/firebaseAdmin";
 import { writeAuditLog } from "@/lib/auditLog";
 import { currentWorkspace } from "@/lib/workspace";
 import { CAMPAIGNS, seedBetaSchedule, validateAnnouncement } from "@/lib/notificationCampaigns";
 
 export async function GET() {
-  if (!await getAdminSession()) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  if (!await getMissionControlSession()) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   if (await currentWorkspace() !== "live-beta") return NextResponse.json({ error: "Open Notifications in the Live Beta workspace." }, { status: 409 });
   const adminDb = getControlDb();
   const snap = await adminDb.collection(CAMPAIGNS).orderBy("sendAt", "desc").limit(100).get();
@@ -17,7 +17,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await getAdminSession();
+  const session = await getMissionControlSession();
   if (!session) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   if (await currentWorkspace() !== "live-beta") return NextResponse.json({ error: "Open Notifications in the Live Beta workspace." }, { status: 409 });
   const adminDb = getControlDb();

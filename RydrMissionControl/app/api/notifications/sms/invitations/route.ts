@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { getAdminSession } from "@/lib/session";
+import { getMissionControlSession } from "@/lib/session";
 import { currentWorkspace } from "@/lib/workspace";
 import { getWorkspaceDb } from "@/lib/firebaseAdmin";
 import { groupInvites, hash } from "@/lib/smsInvitations";
@@ -10,7 +10,7 @@ import { emailService } from "@/src/services/notifications/EmailService";
 export const maxDuration = 120;
 const reply = (body: object, status = 200) => Response.json(body, { status, headers: {"Cache-Control":"no-store"} });
 async function context() {
-  const admin = await getAdminSession();
+  const admin = await getMissionControlSession();
   if (!admin || await currentWorkspace() !== "live-beta") return null;
   const db = await getWorkspaceDb();
   const snap = await db.collection("betaWaitlist").where("status","==","approved").get();
@@ -24,7 +24,7 @@ async function context() {
 
 export async function GET() {
   const ctx = await context();
-  if (!ctx) return reply({error:"Live Beta admin access required."},403);
+  if (!ctx) return reply({error:"Live Beta staff access required."},403);
   return reply({ count:ctx.audience.length, revision:ctx.revision, preview:ctx.preview });
 }
 
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   if (request.headers.get("x-rydr-workspace") !== "live-beta" || !request.headers.get("content-type")?.startsWith("application/json"))
     return reply({error:"Invalid request."},403);
   const ctx = await context();
-  if (!ctx) return reply({error:"Live Beta admin access required."},403);
+  if (!ctx) return reply({error:"Live Beta staff access required."},403);
   const input = await request.json().catch(()=>null);
   const {db, sent, audience, admin} = ctx;
   if (input?.action !== "sendReviewedInvitations" || input.revision !== ctx.revision || input.count !== audience.length || !audience.length || audience.length > 50)

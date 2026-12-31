@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminSession } from "@/lib/session";
+import { getMissionControlSession } from "@/lib/session";
 import { writeAuditLog } from "@/lib/auditLog";
 import { getPromotion, setPromotionStatus, updatePromotion } from "@/lib/promotions";
 
 export async function GET(_request: NextRequest, props: { params: Promise<{ promotionId: string }> }) {
   const params = await props.params;
-  const session = await getAdminSession();
+  const session = await getMissionControlSession();
   if (!session) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
   const promotion = await getPromotion(params.promotionId);
@@ -15,7 +15,7 @@ export async function GET(_request: NextRequest, props: { params: Promise<{ prom
 
 export async function PATCH(request: NextRequest, props: { params: Promise<{ promotionId: string }> }) {
   const params = await props.params;
-  const session = await getAdminSession();
+  const session = await getMissionControlSession();
   if (!session) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
   const body = await request.json().catch(() => null);
@@ -39,7 +39,7 @@ export async function PATCH(request: NextRequest, props: { params: Promise<{ pro
 
 export async function DELETE(_request: NextRequest, props: { params: Promise<{ promotionId: string }> }) {
   const params = await props.params;
-  const session = await getAdminSession();
+  const session = await getMissionControlSession();
   if (!session) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
   try {

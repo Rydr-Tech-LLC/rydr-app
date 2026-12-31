@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
-import { getAdminSession } from "@/lib/session";
+import { getMissionControlSession } from "@/lib/session";
 import { getWorkspaceDb } from "@/lib/firebaseAdmin";
 
 export async function POST(request: NextRequest) {
-  const session = await getAdminSession();
+  const session = await getMissionControlSession();
   if (!session)
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   const body = await request.json().catch(() => null);

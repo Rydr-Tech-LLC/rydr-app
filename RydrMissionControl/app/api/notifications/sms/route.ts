@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
-import { getAdminSession } from "@/lib/session";
+import { getMissionControlSession } from "@/lib/session";
 import { currentWorkspace } from "@/lib/workspace";
 import { getWorkspaceDb } from "@/lib/firebaseAdmin";
-import { directoryPerson, directoryName, usNumber, smsPromotion, eligiblePhone, smsBody, smsLimit } from "@/lib/sms";
+import { resendSelection, smsDraftText, directoryPerson, directoryName, usNumber, smsPromotion, eligiblePhone, smsBody, smsLimit } from "@/lib/sms";
 import { sendText, smsConfig, senderReadiness } from "@/lib/twilioSms";
 
 export const maxDuration = 120;
@@ -13,14 +13,14 @@ const digest = (text: string) => createHash("sha256").update(text).digest("hex")
 const history = "smsAnnouncements";
 
 async function access() {
-  const session = await getAdminSession();
+  const session = await getMissionControlSession();
   if (!session || await currentWorkspace() !== "live-beta") return null;
   return { uid: session.uid, db: await getWorkspaceDb() };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const context = await access();
-  if (!context) return error("Live Beta admin access required.", 403);
+  if (!context) return error("Live Beta staff access required.", 403);
   const { db } = context;
   const fields = ["firstName","lastName","legalFirstName","legalLastName","legalName","displayName","phoneNumber","phoneE164",
     "accountStatus","driverApprovalStatus","deletedAt","disabled","smsConsent","promoSmsConsent","smsOptOut","smsOptOutAt"];
@@ -48,7 +48,25 @@ export async function GET() {
       beta:!!eligiblePhone(data), promo:!!eligiblePhone(data,true), role:data.role, status:data.status ?? "pending",
       revision:digest(doc.id + doc.updateTime.toMillis()) }];
   });
-  return NextResponse.json({ sender, recipients, promotions, recent: recent.docs.map(doc => {
+  const params = new URL(request.url).searchParams;
+  const resend = params.get("resend");
+  let draft;
+  if (resend) {
+    const source = recent.docs.find(doc=>doc.id===resend);
+    if (!source || source.data().status!=="completed") return error("Refresh history and select a completed send.",409);
+    const {body,promotionId,size,counts} = source.data();
+    const offer = promotions.find(item=>item.id===promotionId);
+    if (promotionId && !offer) return error("That promotion is no longer active. Choose a current offer instead.",409);
+    const text = smsDraftText(body,offer);
+    if (text===null) return error("The original message or promotion has changed. Create a new draft instead.",409);
+    const failedOnly = params.get("mode")==="failed";
+    const results = await source.ref.collection("results").select("status").get();
+    const outcomes = new Map(results.docs.map(d=>[d.id,String(d.data().status)]));
+    const byPhone = new Map(recipients.map(p=>[p.phone,outcomes.get(digest(p.phone)) ?? ""]));
+    const selected = resendSelection(recipients,byPhone,failedOnly,offer);
+    draft = {text,offerId:offer?.id ?? "",selected,total:failedOnly ? counts.failed ?? 0 : size};
+  }
+  return NextResponse.json({ sender, recipients, promotions, draft, recent: recent.docs.map(doc => {
     const { createdAt, body, counts, size, status } = doc.data();
     return { id: doc.id, at: createdAt.toDate().toISOString(), body, counts, size, status };
   }) }, { headers: { "Cache-Control": "private, no-store" } });
@@ -56,7 +74,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   const context = await access();
-  if (!context) return error("Live Beta admin access required.", 403);
+  if (!context) return error("Live Beta staff access required.", 403);
   if (!request.headers.get("content-type")?.startsWith("application/json") ||
       request.headers.get("x-rydr-workspace") !== "live-beta") return error("Invalid request.", 403);
   const config = smsConfig();

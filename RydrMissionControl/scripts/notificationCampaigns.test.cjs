@@ -39,7 +39,7 @@ test('validation rejects empty, oversized, invalid audience, past and timezone-f
 test('notifications API rejects unauthenticated reads and writes before database access', async () => {
   const api = load('app/api/notifications/route.ts', {
     'next/server': { NextResponse: { json: (body, options) => ({ body, status: options.status }) } },
-    'firebase-admin/firestore': {}, '@/lib/session': { getAdminSession: async () => null },
+    'firebase-admin/firestore': {}, '@/lib/session': { getMissionControlSession: async () => null },
     '@/lib/firebaseAdmin': {}, '@/lib/auditLog': {}, '@/lib/notificationCampaigns': {}, '@/lib/workspace': {}
   });
   assert.equal((await api.GET()).status, 401); assert.equal((await api.POST({})).status, 401);
@@ -48,7 +48,7 @@ test('notifications API rejects unauthenticated reads and writes before database
 test('test workspace cannot send or manage live app announcements', async () => {
   const api = load('app/api/notifications/route.ts', {
     'next/server': { NextResponse: { json: (body, options) => ({ body, status: options.status }) } },
-    'firebase-admin/firestore': {}, '@/lib/session': { getAdminSession: async () => ({uid: 'admin'}) },
+    'firebase-admin/firestore': {}, '@/lib/session': { getMissionControlSession: async () => ({uid: 'admin'}) },
     '@/lib/workspace': { currentWorkspace: async () => 'test' },
     '@/lib/firebaseAdmin': { getControlDb: () => { throw Error('Must not access live data'); } },
     '@/lib/auditLog': {}, '@/lib/notificationCampaigns': {}

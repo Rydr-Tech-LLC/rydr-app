@@ -1,4 +1,4 @@
-import { getAdminSession } from "@/lib/session";
+import { getMissionControlSession } from "@/lib/session";
 import { currentWorkspace } from "@/lib/workspace";
 import { getWorkspaceDb } from "@/lib/firebaseAdmin";
 import { emailOf, hash } from "@/lib/smsInvitations";
@@ -6,8 +6,8 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { consentVersion, usNumber, eligiblePhone, verbalScript, consentGroups, groupedConsent } from "@/lib/sms";
 
 export async function GET() {
-  if (!await getAdminSession() || await currentWorkspace() !== "live-beta")
-    return Response.json({error:"Live Beta admin access required."},{status:403});
+  if (!await getMissionControlSession() || await currentWorkspace() !== "live-beta")
+    return Response.json({error:"Live Beta staff access required."},{status:403});
   const db = await getWorkspaceDb();
   const [people, history, blocks] = await Promise.all([
     db.collection("betaWaitlist").where("status","==","approved").get(),
@@ -26,10 +26,10 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const admin = await getAdminSession();
+  const admin = await getMissionControlSession();
   if (!admin || await currentWorkspace() !== "live-beta" || request.headers.get("x-rydr-workspace") !== "live-beta" ||
       !request.headers.get("content-type")?.startsWith("application/json"))
-    return Response.json({error:"Live Beta admin access required."},{status:403});
+    return Response.json({error:"Live Beta staff access required."},{status:403});
   const input = await request.json().catch(()=>null);
   const optIn = input?.action === "verbal";
   if (typeof input?.id !== "string" || !/^[^/]{1,512}$/.test(input.id) || input.confirmed !== true ||

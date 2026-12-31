@@ -148,3 +148,10 @@ test('only Live Beta approval emails get a Discord claim and Firestore stores on
   assert.equal(records['live-beta'].get(`betaDiscordClaims/${hash}`).waitlistId, 'rider');
   assert.equal((await result.text()).includes(code), false);
 });
+
+test('marketing navigation includes campaigns and promotion editing without opening unrelated tools',()=>{
+  for (const path of ['/notifications','/promotions','/promotions/new','/promotions/example/edit'])
+    assert.equal(access.canAccessMissionControlPath('marketing',path),true);
+  for (const path of ['/promotions-other','/notifications-private','/drivers','/payments','/dashboard'])
+    assert.equal(access.canAccessMissionControlPath('marketing',path),false);
+});

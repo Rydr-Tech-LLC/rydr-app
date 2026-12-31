@@ -38,7 +38,7 @@ test('Twilio sends branded form data, reports STOP and never retries uncertain r
   assert.equal((await twilio.sendText(config, phone, body)).status, 'unknown');
   assert.equal(mock.mock.callCount(),3);
 });
-test('SMS route enforces live admin access, refreshes consent, deduplicates phones and suppresses replay', async () => {
+test('SMS route enforces live staff access, refreshes consent, deduplicates phones and suppresses replay', async () => {
   let admin = false, workspace = 'test', calls = 0;
   let marketing = false, blocked = false;
   const offer = { title:"RydrBank", status:"active", audience:"drivers", startsAt:{toMillis:()=>1}, endsAt:{toMillis:()=>Date.now()+10000} };
@@ -50,7 +50,7 @@ test('SMS route enforces live admin access, refreshes consent, deduplicates phon
     getAll:async (...refs)=>refs.map(({id})=>({id,exists:blocked && id===require("crypto").createHash("sha256").update(phone).digest("hex"),data:()=>entry,updateTime:{toMillis:()=>123}}))
   })};
   const route = load('app/api/notifications/sms/route.ts', {
-    '@/lib/session':{getAdminSession:async()=>admin && {uid:'staff'}},
+    '@/lib/session':{getMissionControlSession:async()=>admin && {uid:'staff'}},
     '@/lib/workspace':{currentWorkspace:async()=>workspace},
     '@/lib/firebaseAdmin':{getWorkspaceDb:async()=>db},
     '@/lib/sms':sms, '@/lib/twilioSms':{smsConfig:()=>({}),senderReadiness:async()=>({ready:true,marketing}),sendText:async()=>{calls++;return {status:'accepted'}}}
@@ -157,7 +157,7 @@ test("inbox only reads replies for the configured number and matching sent conte
 test("inbox requires an admin in Live Beta",async()=>{
   let admin=false,workspace="live-beta";
   const api=load("app/api/notifications/sms/replies/route.ts",{
-    "@/lib/session":{getAdminSession:async()=>admin},
+    "@/lib/session":{getMissionControlSession:async()=>admin},
     "@/lib/workspace":{currentWorkspace:async()=>workspace},
     "@/lib/twilioSms":{smsConfig:()=>({sender:{From:phone}})},
     "@/lib/smsReplies":{readMessages:async()=>({messages:[]})}});
@@ -200,7 +200,7 @@ test('manual preferences require confirmation and current records, audit both ac
     create:(ref,data)=>{if(ref.name==='audits') logs.push(data);else if(ref.name==='smsSuppression')blocked=true;}
   })};
   const route=load('app/api/notifications/sms/consent/route.ts',{
-    '@/lib/session':{getAdminSession:async()=>({uid:'staff'})},
+    '@/lib/session':{getMissionControlSession:async()=>({uid:'staff'})},
     '@/lib/workspace':{currentWorkspace:async()=>'live-beta'},
     '@/lib/firebaseAdmin':{getWorkspaceDb:async()=>db},
     '@/lib/smsInvitations':{hash:x=>x},'@/lib/sms':sms
@@ -238,4 +238,46 @@ test('consent groups match both contact fields and exclude inactive applications
   assert.equal(groups[0].group.length,2);
   assert.equal(sms.groupedConsent([entry,{...entry,smsOptOut:true}]).status,'Opted out');
   assert.equal(sms.groupedConsent([entry,{...entry,smsConsent:null}]).betaComplete,false);
+});
+
+test('resend rebuilds the exact message and refuses changed promotions',()=>{
+  const copy='Ride bonus. Ends tomorrow.';
+  const text='Line one\nLine two';
+  assert.equal(sms.smsDraftText(sms.smsBody(text)),text);
+  assert.equal(sms.smsDraftText(sms.smsBody(copy),{copy}),'');
+  assert.equal(sms.smsDraftText(sms.smsBody(copy+' '+text),{copy}),text);
+  assert.equal(sms.smsDraftText(sms.smsBody(copy),{copy:'Changed'}),null);
+  assert.equal(sms.smsDraftText('unrecognized'),null);
+});
+test('resend deduplicates and respects failures, current consent, role and approval',()=>{
+  const results=new Map(['accepted','failed','blocked','unknown','failed','accepted'].map((s,i)=>[String(i),s]));
+  const contacts=Array.from({length:7},(_,i)=>({id:String(i),phone:String(i),role:i===1?'driver':'rider',
+    status:i===5?'pending':'approved',beta:i!==4,promo:i!==4}));
+  contacts.push({...contacts[0],id:'dual'});
+  assert.deepEqual(sms.resendSelection(contacts,results,false),['dual','1','5']);
+  assert.deepEqual(sms.resendSelection(contacts,results,true),['1']);
+  assert.deepEqual(sms.resendSelection(contacts,results,false,{role:'rider',approvedOnly:true}),['dual']);
+});
+
+test('marketing staff can reopen a completed send without writing or sending',async()=>{
+  const digest=value=>require('node:crypto').createHash('sha256').update(value).digest('hex');
+  const results=[{id:digest(phone),data:()=>({status:'failed'})}];
+  const sent={id:'previous',data:()=>({status:'completed',createdAt:{toDate:()=>new Date()},body:sms.smsBody('Hello'),size:1,counts:{failed:1}}),
+    ref:{collection:()=>({select:()=>({get:async()=>({docs:results})})})}};
+  const contact={id:'contact',ref:{parent:{id:'betaWaitlist'}},updateTime:{toMillis:()=>1},
+    data:()=>({...entry,smsOptOut:false})};
+  const blocks=[];
+  const tables={smsAnnouncements:[sent],betaWaitlist:[contact],smsSuppression:blocks};
+  const db={collection:name=>({orderBy(){return this},limit(){return this},select(){return this},where(){return this},
+    get:async()=>({docs:tables[name]||[]})})};
+  const route=load('app/api/notifications/sms/route.ts',{
+    '@/lib/session':{getMissionControlSession:async()=>({uid:'staff',role:'marketing'})},
+    '@/lib/workspace':{currentWorkspace:async()=>'live-beta'},
+    '@/lib/firebaseAdmin':{getWorkspaceDb:async()=>db},
+    '@/lib/sms':sms,'@/lib/twilioSms':{senderReadiness:async()=>({ready:true})}
+  });
+  const open=async()=> (await route.GET(new Request('https://example.com/api/notifications/sms?resend=previous&mode=failed'))).json();
+  assert.deepEqual((await open()).draft,{text:'Hello',selected:['betaWaitlist:contact'],offerId:'',total:1});
+  blocks.push({id:digest(phone)});
+  assert.deepEqual((await open()).draft.selected,[]);
 });

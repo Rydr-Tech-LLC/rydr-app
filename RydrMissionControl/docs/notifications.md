@@ -1,6 +1,6 @@
 # Mission Control notifications
 
-`/workspaces/live-beta/notifications` is admin-only. Notifications uses the existing central control database and push service, preserving registered devices and saved campaigns. Test-workspace access redirects to Live Beta and the API rejects Test-workspace delivery requests. The page supports Send now (queued for the next minute), scheduled announcements, a six-message Live Beta preset, cancellation, and delivery history. Existing iOS push registration is used; no iOS sources are changed by this feature.
+`/workspaces/live-beta/notifications` is available to admin and marketing staff. Notifications uses the existing central control database and push service, preserving registered devices and saved campaigns. Test-workspace access redirects to Live Beta and the API rejects Test-workspace delivery requests. The page supports Send now (queued for the next minute), scheduled announcements, a six-message Live Beta preset, cancellation, and delivery history. Existing iOS push registration is used; no iOS sources are changed by this feature.
 
 ## January 2027 beta
 
@@ -31,7 +31,7 @@ Checks: `npm run build` in Cloud Functions; `node --test test/notificationCampai
 
 ## Manual SMS via Twilio
 
-Live Beta admins open Notifications → Text messages (SMS). Configure TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_PHONE_NUMBER (registered toll-free number in +1 format) in Mission Control's server-side production environment. Redeploy after changing secrets. Keep the sender consistent and enable Twilio STOP handling. Verify the sender and any required US registration in Twilio before use.
+Live Beta admin and marketing staff open Notifications → Text messages (SMS). Configure TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_PHONE_NUMBER (registered toll-free number in +1 format) in Mission Control's server-side production environment. Redeploy after changing secrets. Keep the sender consistent and enable Twilio STOP handling. Verify the sender and any required US registration in Twilio before use.
 
 The optional beta-sms-v1 checkbox covers beta approval, launch announcements and reminders on the four website waitlist forms. Its wording is versioned in the website source. Only pending and approved applications with a matching opted-in phone are selectable. Older approvals are unchanged. Do not infer consent from registration. An opt-out recorded as smsOptOut or smsOptOutAt excludes the contact. Twilio also blocks opted-out destinations for the sender and error 21610 is counted as blocked.
 
@@ -39,10 +39,14 @@ Review the entire selection before confirming. The SMS tab deduplicates phone nu
 
 The SMS tab checks Twilio for the exact sending number and current toll-free registration. Refresh status after approval. Each send rechecks approval server-side and fails closed if Twilio cannot confirm it. A Messaging Service SID alone cannot identify a verified sender.
 
-Use All roles and All statuses for the entire eligible list. Search matches names or formatted phone digits and retains prior selections. Full numbers are available to the admin client for search but masked in the list. Select all adds the current matches.
+Use All roles and All statuses for the entire eligible list. Search matches names or formatted phone digits and retains prior selections. Full numbers are available to authorized staff for search but masked in the list. Select all adds the current matches.
 
 Promotion uses separate promo-sms-v1 consent and checks for MARKETING in the approved Twilio registration. The selected active offer supplies the audience, title, optional code and expiration. Beta-only offers require approved applications. New-user and account-specific offers are excluded because the waitlist alone cannot verify account eligibility. Use the extra message to explain applicable restrictions. Sending an announcement does not issue a reward or change redemption rules.
 
 ### SMS inbox
 
-Live Beta admins can open Text messages (SMS) → Inbox to read messages addressed to the configured Twilio number. While the SMS tab is visible, it checks every 30 seconds. The badge counts loaded replies, including previously viewed ones. The most recent 100 inbound messages load first. Load earlier replies to see older conversations. Each incoming text has its own expandable row. Opening one retrieves up to 100 recent outbound texts for that number to find the preceding message. The view uses Twilio's message history, does not copy reply bodies into Firestore, and does not send automatic replies or interpret a reply as consent. Media attachments are not downloaded.
+Live Beta admin and marketing staff can open Text messages (SMS) → Inbox to read messages addressed to the configured Twilio number. While the SMS tab is visible, it checks every 30 seconds. The badge counts loaded replies, including previously viewed ones. The most recent 100 inbound messages load first. Load earlier replies to see older conversations. Each incoming text has its own expandable row. Opening one retrieves up to 100 recent outbound texts for that number to find the preceding message. The view uses Twilio's message history, does not copy reply bodies into Firestore, and does not send automatic replies or interpret a reply as consent. Media attachments are not downloaded.
+
+## Reusing a completed SMS
+
+Recent SMS sends opens an editable draft. Resend selects previously accepted and failed numbers that still qualify. Resend failed only selects confirmed failures at submission time. Neither option preselects blocked, unknown or missing results. Review the recipients before confirming a new send. Clear selection to choose a different audience. A promotion must still be active and reproduce the original message.

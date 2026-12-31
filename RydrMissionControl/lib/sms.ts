@@ -118,3 +118,27 @@ export function groupedConsent(members:Record<string,any>[], invite?:Record<stri
     })
   };
 }
+
+// Restore the editable portion only. Rebuilding must reproduce the exact sent body.
+export function smsDraftText(body:string, promotion?:{copy:string}) {
+  const prefix="Rydr: ";
+  const suffix=" Reply STOP to opt out.";
+  const inner=body.slice(prefix.length,-suffix.length);
+  const text=promotion ? inner.slice(promotion.copy.length).trim() : inner;
+  if (text.length>500 || smsBody([promotion?.copy,text.trim()].filter(Boolean).join(" "))!==body) return null;
+  return text;
+}
+
+export function resendSelection(
+  contacts: {id:string;phone:string;role:string;status:string;beta:boolean;promo:boolean}[],
+  results: Map<string,string>, failedOnly:boolean, promotion?:{role:string;approvedOnly:boolean}
+) {
+  const selected=new Map<string,string>();
+  for(const person of contacts){
+    const result=results.get(person.phone);
+    if(result!=="failed" && (failedOnly || result!=="accepted")) continue;
+    if(promotion ? !person.promo || person.role!==promotion.role || (promotion.approvedOnly && person.status!=="approved") : !person.beta) continue;
+    selected.set(person.phone,person.id);
+  }
+  return [...selected.values()];
+}

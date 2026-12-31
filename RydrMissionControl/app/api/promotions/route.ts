@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminSession } from "@/lib/session";
+import { getMissionControlSession } from "@/lib/session";
 import { writeAuditLog } from "@/lib/auditLog";
 import { createPromotion, listPromotions } from "@/lib/promotions";
 
 export async function GET(request: NextRequest) {
-  const session = await getAdminSession();
+  const session = await getMissionControlSession();
   if (!session) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
   const includeArchived = request.nextUrl.searchParams.get("includeArchived") === "1";
@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await getAdminSession();
+  const session = await getMissionControlSession();
   if (!session) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
   const body = await request.json().catch(() => null);

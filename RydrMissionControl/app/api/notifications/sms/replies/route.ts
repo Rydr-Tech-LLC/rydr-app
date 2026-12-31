@@ -1,12 +1,12 @@
-import { getAdminSession } from "@/lib/session";
+import { getMissionControlSession } from "@/lib/session";
 import { currentWorkspace } from "@/lib/workspace";
 import { smsConfig } from "@/lib/twilioSms";
 import { readMessages } from "@/lib/smsReplies";
 
 const json=(body:object,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
 export async function POST(request:Request) {
-  if (!await getAdminSession() || await currentWorkspace()!=="live-beta" ||
-      request.headers.get("x-rydr-workspace")!=="live-beta") return json({error:"Live Beta admin access required."},403);
+  if (!await getMissionControlSession() || await currentWorkspace()!=="live-beta" ||
+      request.headers.get("x-rydr-workspace")!=="live-beta") return json({error:"Live Beta staff access required."},403);
   const config=smsConfig();
   if (!config?.sender.From) return json({error:"Set the Twilio number to load replies."},503);
   const input=await request.json().catch(()=>null);

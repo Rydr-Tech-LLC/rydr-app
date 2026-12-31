@@ -1,7 +1,7 @@
 "use client";
 
 import "./sms.css";
-import { Users, BadgeCheck, Send, MessageSquareText, TicketPercent, RefreshCw, Radio, ChevronDown, Mail, History as HistoryIcon, Search } from "lucide-react";
+import { Users, BadgeCheck, Send, MessageSquareText, TicketPercent, RefreshCw, Radio, ChevronDown, RotateCcw, Mail, History as HistoryIcon, Search } from "lucide-react";
 import SmsConsent from "./SmsConsent";
 import SmsInbox from "./SmsInbox";
 import SmsPreview from "./SmsPreview";
@@ -32,6 +32,7 @@ export default function SmsComposer() {
   const [selected, setSelected] = useState<string[]>([]);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
+  const [resendNote,setResendNote] = useState("");
   const [notice, setNotice] = useState("");
   const [review, setReview] = useState("");
   const [refreshing,setRefreshing] = useState(false);
@@ -77,14 +78,40 @@ export default function SmsComposer() {
   ];
   const canReview = data?.sender?.ready && unique.length && preview.length <= 600 &&
     (promo ? offer && data.sender.marketing : text.trim());
+  async function resend(row:History, failedOnly:boolean) {
+    if (busy || review || refreshing) return;
+    if ((text.trim() || selected.length || offerId) && !window.confirm("Replace the current draft and recipient selection?")) return;
+    setBusy(true); setError(""); setNotice(""); setResendNote("");
+    try {
+      const params=new URLSearchParams({resend:row.id,mode:failedOnly?"failed":"all"});
+      const response=await fetch(endpoint+"?"+params,{cache:"no-store",headers:{"x-rydr-workspace":workspace}});
+      const result=await response.json();
+      if(!response.ok){setError(result.error);return;}
+      const fresh:Data=result;
+      const draft:{text:string;offerId:string;selected:string[];total:number}=result.draft;
+      const promotion=fresh.promotions.find(item=>item.id===draft.offerId);
+      setData(fresh);setPromo(!!promotion);setOfferId(draft.offerId);
+      setRole(promotion?.role ?? "");setStatus(promotion?.approvedOnly?"approved":"");
+      setText(draft.text);setSelected(draft.selected);setOnlyReady(true);
+      const count=draft.selected.length;
+      setResendNote((failedOnly?"Failed only":"Resend")+" · "+count+" of "+draft.total+" numbers restored. "+
+        (failedOnly?"Only confirmed send failures were considered. ":"Previously accepted numbers may receive a duplicate. ")+
+        "Blocked, uncertain and ineligible numbers are excluded. Review the message and recipients before sending.");
+    } catch {setError("Could not reopen this message. Refresh history and try again.");}
+    finally {
+      setBusy(false);
+      document.querySelector(".sms-studio")?.scrollIntoView({block:"start"});
+    }
+  }
   function changeKind(marketing: boolean) {
+    setResendNote("");
     setDrafts({...drafts,[promo?"promo":"beta"]:text});
     setText(marketing?drafts.promo:drafts.beta);
     setPromo(marketing); setOfferId(""); setSelected([]); setRole(""); setStatus("approved"); setOnlyReady(false);
   }
   async function send() {
     if (!review || busy) return;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError(""); setNotice(""); setResendNote("");
     try {
       const totals: Counts = {};
       for (let i = 0; i < unique.length; i += smsLimit) {
@@ -127,6 +154,7 @@ export default function SmsComposer() {
     <SmsInbox active={view===1} contacts={data?.recipients??[]} onCount={setReplyCount}/>
     {view===2 && <SmsConsent onChange={()=>{setSelected([]);setReview("");void load();}}/>}
     <div hidden={view!==0} className="space-y-5">
+    {resendNote && <p role="status" className="rounded-xl bg-indigo-50 p-4 text-sm text-indigo-900">{resendNote}</p>}
     <div className="grid grid-cols-3 gap-2 sm:gap-4" aria-live="polite">
       {[
         {label:"Phone numbers",value:phoneCount,Icon:Users,color:"bg-blue-50 text-blue-800"},
@@ -206,6 +234,15 @@ export default function SmsComposer() {
       {history.map(row => <article key={row.id} className="border-t border-line py-3 text-sm">
         <p className="text-xs text-muted">{new Date(row.at).toLocaleString()} · {row.size} numbers · {row.status} · {summary(row.counts)}</p>
         <p className="mt-2 break-words">{row.body}</p>
+        {row.status==="completed" && <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button className="sms-template inline-flex items-center gap-2 disabled:opacity-50" disabled={busy||refreshing||!!review} onClick={()=>resend(row,false)}>
+            <RotateCcw size={14}/>Resend
+          </button>
+          {row.counts.failed>0 && <button className="rounded-full bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 disabled:opacity-50" disabled={busy||refreshing||!!review} onClick={()=>resend(row,true)}>
+            Resend failed only ({row.counts.failed})
+          </button>}
+          <span className="text-xs text-muted">Opens an editable draft</span>
+        </div>}
       </article>)}
     </section>
     </div>

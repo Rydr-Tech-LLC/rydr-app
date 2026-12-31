@@ -51,7 +51,7 @@ function fixture() {
           json: (body, opts) => ({ body, status: opts?.status ?? 200 }),
         },
       };
-    if (id === "@/lib/session") return { getAdminSession: async () => session };
+    if (id === "@/lib/session") return { getMissionControlSession: async () => session };
     if (id === "@/lib/firebaseAdmin") return { getWorkspaceDb: async () => db };
     if (id === "firebase-admin/firestore")
       return { FieldValue: { serverTimestamp: () => new Date() } };
@@ -72,7 +72,7 @@ function fixture() {
     post: (body) => mod.exports.POST({ json: async () => body }),
   };
 }
-test("promotion safety actions require an authenticated admin session", async () => {
+test("promotion safety actions require an authenticated staff session", async () => {
   const f = fixture();
   f.setSession(null);
   assert.equal(
