@@ -323,3 +323,60 @@ test('shared inbox retains read replies and hides deleted messages even after a 
   assert.equal(states.get(id).deletedBy,'marketing');
   assert.equal(states.get(id).body,undefined);
 });
+
+test('inline reply verifies the actual Twilio sender and rejects STOP and unrelated messages',async t=>{
+  const inbox=load('lib/smsReplies.ts',{'server-only':{},'./twilioSms':twilio});
+  const config={sid:'ACtest',token:'dummy',sender:{From:'+12025550100'}};
+  const msg={sid:'SM1',account_sid:'ACtest',from:phone,to:config.sender.From,direction:'inbound',body:'Help?',date_sent:'2026-12-30T12:00:00Z'};
+  const messages=[msg];
+  t.mock.method(global,'fetch',async(url,opts)=>{
+    assert.equal(new URL(url).hostname,'api.twilio.com');
+    assert.equal(opts.method??'GET','GET');
+    return Response.json({messages});
+  });
+  assert.equal(await inbox.verifyReplyTarget(config,phone,msg.sid),true);
+  assert.equal(await inbox.verifyReplyTarget(config,'+14045550101',msg.sid),false);
+  assert.equal(await inbox.verifyReplyTarget(config,phone,'SM2'),false);
+  messages.push({...msg,sid:'SM2',body:' STOP ',date_sent:'2026-12-30T12:01:00Z'});
+  assert.equal(await inbox.verifyReplyTarget(config,phone,msg.sid),false);
+});
+
+test('direct replies are staff-only, audited, suppression-aware and protected from replay',async()=>{
+  const id='SM'+'c'.repeat(32);
+  const input={id,phone,text:'We can help.',requestId:crypto.randomUUID()};
+  let staff=null,workspace='live-beta',suppressed=false,verified=true;
+  const state={},audits=new Map(),calls=[];
+  const db={
+    collection:name=>({doc:key=>({name,key})}),
+    runTransaction:fn=>fn({
+      getAll:async(_state,_block,audit)=>[{data:()=>state},{exists:suppressed},{exists:audits.has(audit.key)}],
+      create:(ref,data)=>audits.set(ref.key,data),
+      set:(_,data)=>Object.assign(state,data)
+    }),
+    batch:()=>({update:(ref,data)=>Object.assign(audits.get(ref.key),data),set:(_,data)=>Object.assign(state,data),commit:async()=>{}})
+  };
+  const route=load('app/api/notifications/sms/replies/send/route.ts',{
+    '@/lib/session':{getMissionControlSession:async()=>staff},
+    '@/lib/workspace':{currentWorkspace:async()=>workspace},
+    '@/lib/firebaseAdmin':{getWorkspaceDb:async()=>db},
+    '@/lib/sms':sms,'@/lib/smsReplies':{verifyReplyTarget:async()=>verified},
+    '@/lib/twilioSms':{smsConfig:()=>({sender:{From:'+12025550100'}}),senderReadiness:async()=>({ready:true}),
+      sendText:async(_,to,body)=>{calls.push({to,body});return {status:'accepted',sid:'SMsent'}}}
+  });
+  const post=async(extra={})=>route.POST(new Request('https://example.com',{method:'POST',headers:{'x-rydr-workspace':workspace,'content-type':'application/json'},body:JSON.stringify({...input,...extra})}));
+  assert.equal((await post()).status,403);
+  staff={uid:'marketing'};workspace='test';
+  assert.equal((await post()).status,403);
+  workspace='live-beta';
+  assert.equal((await post({text:'  '})).status,400);
+  suppressed=true;assert.equal((await post()).status,409);suppressed=false;
+  state.deleted=true;assert.equal((await post()).status,409);state.deleted=false;
+  verified=false;assert.equal((await post()).status,409);verified=true;
+  assert.equal((await post()).status,200);
+  assert.equal(state.read,true);
+  assert.equal(state.replyId,'SMsent');
+  assert.equal((await post({previousId:'SMsent'})).status,409);
+  assert.equal((await post({requestId:crypto.randomUUID()})).status,409);
+  assert.deepEqual(calls,[{to:phone,body:sms.smsBody(input.text)}]);
+  assert.equal(audits.size,1);
+});

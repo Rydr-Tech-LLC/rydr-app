@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Inbox, RefreshCw, Search, MessageCircle, ChevronDown, ArrowDownLeft, MailOpen, Mail, Trash2, X } from "lucide-react";
 import type { SmsReply } from "@/lib/smsReplies";
+import SmsReplyForm, {type ReplyState} from "./SmsReplyForm";
 import type { Person } from "./RecipientPicker";
 
-type Page={seen?:string[];removed?:string[];messages:SmsReply[];next:string|null};
+type Page={replies?:Record<string,ReplyState>;seen?:string[];removed?:string[];messages:SmsReply[];next:string|null};
 const time=(at:number)=>new Date(at).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
 const combine=(messages:SmsReply[])=>[...new Map(messages.map(m=>[m.id,m])).values()].sort((a,b)=>b.at-a.at);
 const content=(m:SmsReply)=>m.body || (m.media?"Media message":"Message content unavailable");
@@ -21,6 +22,7 @@ async function read(peer?:string,page?:string,signal?:AbortSignal):Promise<Page>
 }
 
 export default function SmsInbox({contacts,active,onCount}:{contacts:Person[];active:boolean;onCount:(count:number)=>void}){
+  const [replies,setReplies]=useState<Record<string,ReplyState>>({});
   const [incoming,setIncoming]=useState<SmsReply[]>([]);
   const [sent,setSent]=useState<SmsReply[]>([]);
   const [next,setNext]=useState<string|null>(null);
@@ -69,6 +71,7 @@ export default function SmsInbox({contacts,active,onCount}:{contacts:Person[];ac
       if(requestVersion!==version.current)return;
       const removed=new Set(result.removed);
       setSeen(new Set(result.seen));
+      setReplies(result.replies??{});
       setCurrent(id=>removed.has(id)?"":id);
       setIncoming(old=>combine([...old,...result.messages]).filter(m=>!removed.has(m.id)));
       if(page) paged.current=true;
@@ -160,6 +163,8 @@ export default function SmsInbox({contacts,active,onCount}:{contacts:Person[];ac
                   <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600">{content(previous)}</p>
                 </details>}
                 {contextError&&<p className="text-xs text-amber-800">Previous sent text unavailable.</p>}
+                <SmsReplyForm message={m} state={replies[m.id]} outgoing={sent.find(item=>item.phone===m.phone && item.id===replies[m.id]?.id)}
+                  refresh={()=>{version.current++;void load();}}/>
                 <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
                   <button disabled={!!saving} className="sms-template inline-flex items-center gap-1.5 disabled:opacity-50" onClick={()=>update(m,isRead?"unread":"read")}>
                     {isRead?<Mail size={15}/>:<MailOpen size={15}/>}{isRead?"Mark unread":"Mark read"}

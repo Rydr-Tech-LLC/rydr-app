@@ -33,13 +33,16 @@ export async function POST(request:Request) {
   try {
     const result=await readMessages(config,input.peer,input.page);
     if(input.peer) return json(result);
-    const changes=await states.select("read","deleted").get();
+    const changes=await states.select("read","deleted","replyStatus","replyId").get();
     const removed:string[]=[], seen:string[]=[];
+    const replies:Record<string,{status:string;id?:string}>={};
     for(const doc of changes.docs){
+      const data=doc.data();
+      if(data.replyStatus && !data.deleted) replies[doc.id]={status:data.replyStatus,id:data.replyId};
       if(doc.data().deleted) removed.push(doc.id);
       else if(doc.data().read) seen.push(doc.id);
     }
     const deleted=new Set(removed);
-    return json({...result,messages:result.messages.filter(m=>!deleted.has(m.id)),removed,seen});
+    return json({...result,messages:result.messages.filter(m=>!deleted.has(m.id)),removed,seen,replies});
   } catch { return json({error:"Could not retrieve the inbox. Refresh to try again."},502); }
 }

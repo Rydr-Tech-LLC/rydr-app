@@ -40,3 +40,23 @@ export async function readMessages(config:NonNullable<ReturnType<typeof smsConfi
   const next=data.next_page_uri ? new URL(data.next_page_uri,url).searchParams.get("PageToken") : null;
   return {messages,next};
 }
+
+// Verify the original incoming message and subsequent opt-out requests at Twilio.
+export async function verifyReplyTarget(config:NonNullable<ReturnType<typeof smsConfig>>, phone:string, id:string) {
+  const sender=config.sender.From;
+  if(!sender)return false;
+  const params=new URLSearchParams({From:phone,To:sender,PageSize:"100"});
+  const response=await fetch(`https://api.twilio.com/2010-04-01/Accounts/${config.sid}/Messages.json?${params}`,{
+    headers:{Authorization:"Basic "+Buffer.from(config.sid+":"+config.token).toString("base64")},
+    redirect:"error",cache:"no-store",signal:AbortSignal.timeout(8000),
+  });
+  if(!response.ok)throw Error("Cannot verify incoming message");
+  const data=await response.json();
+  const messages:ProviderMessage[]=data.messages.filter((m:ProviderMessage)=>
+    m.direction==="inbound" && m.account_sid===config.sid && m.from===phone && m.to===sender);
+  const target=messages.find(m=>m.sid===id);
+  if(!target)return false;
+  const at=(m:ProviderMessage)=>Date.parse(m.date_sent||m.date_created);
+  return Number.isFinite(at(target)) && !messages.some(m=>at(m)>=at(target) &&
+    /^(?:stop(?:all)?|unsubscribe|cancel|end|quit|revoke|opt[ -]?out|stop texting me)[.!\s]*$/i.test((m.body||"").trim()));
+}

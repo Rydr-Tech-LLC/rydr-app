@@ -50,3 +50,7 @@ Live Beta admin and marketing staff can open Text messages (SMS) → Inbox to re
 ## Reusing a completed SMS
 
 Recent SMS sends opens an editable draft. Resend selects previously accepted and failed numbers that still qualify. Resend failed only selects confirmed failures at submission time. Neither option preselects blocked, unknown or missing results. Review the recipients before confirming a new send. Clear selection to choose a different audience. A promotion must still be active and reproduce the original message.
+
+## Direct SMS replies
+
+Expand a message in Inbox and choose Reply. Review the recipient and complete text, then select Send reply. Use this for the sender’s question only. The server verifies the inbound ID among the last 100 incoming messages from that number, checks Twilio readiness, opt-out keywords and the shared suppression list, and records the staff action. A successful submission marks the incoming message read. Acceptance does not confirm delivery. Check Twilio for uncertain outcomes. Direct replies do not change campaign consent or appear in the campaign resend list.
