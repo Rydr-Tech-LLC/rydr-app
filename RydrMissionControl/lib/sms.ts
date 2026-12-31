@@ -60,3 +60,22 @@ export function smsPromotion(data: Record<string, any>, now = Date.now()) {
   const copy = [data.title.trim(), code && "Use code " + code + ".", "Ends " + expires + " ET. Terms apply."].filter(Boolean).join(" ");
   return { title: String(data.title), role: data.audience === "riders" ? "rider" : "driver", copy, approvedOnly: !!data.betaOnly || data.audienceRule === "beta" };
 }
+
+export function consentRecord(member: Record<string,any>, invite?: Record<string,any>) {
+  const stopped = !!(member.smsOptOut || member.smsOptOutAt);
+  const choices = [false,true].flatMap(promo=>{
+    if (!eligiblePhone(member,promo)) return [];
+    const consent = promo ? member.promoSmsConsent : member.smsConsent;
+    return [{label:promo ? "Promotions" : "Beta updates", source:String(consent.source || "Unknown source"),
+      at:consent.at?.toMillis?.() ?? null}];
+  });
+  return {
+    name:directoryName(member), phone:usNumber(member.phoneNumber) ?? "", role:String(member.role),
+    status:stopped ? "Opted out" : choices.length ? "Opted in" : "Awaiting consent",
+    choices, stoppedAt:member.smsOptOutAt?.toMillis?.() ?? null,
+    invitation:invite?.status==="accepted" ? "Sent" : invite?.status==="sending" ? "Sending" : invite ? "Check provider" : "No record",
+    invitedAt:invite?.createdAt?.toMillis?.() ?? null
+  };
+}
+
+export const verbalScript = "May Rydr send automated Live Beta approval updates, launch announcements and reminders to this number? Consent is optional and isn’t required to join or buy anything. Frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Terms and privacy information are at rydr-go.com. Do you agree?";

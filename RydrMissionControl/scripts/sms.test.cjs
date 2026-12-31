@@ -40,14 +40,14 @@ test('Twilio sends branded form data, reports STOP and never retries uncertain r
 });
 test('SMS route enforces live admin access, refreshes consent, deduplicates phones and suppresses replay', async () => {
   let admin = false, workspace = 'test', calls = 0;
-  let marketing = false;
+  let marketing = false, blocked = false;
   const offer = { title:"RydrBank", status:"active", audience:"drivers", startsAt:{toMillis:()=>1}, endsAt:{toMillis:()=>Date.now()+10000} };
   const seen = new Set();
   const reference = id => ({id,update:async()=>{},collection:()=>({doc:()=>({create:async()=>{}})})});
   const db = {collection:()=>({doc:reference}),runTransaction:fn=>fn({
     get:async ref=>({exists:seen.has(ref.id),data:()=>offer,updateTime:{toMillis:()=>321}}),
     create:ref=>seen.add(ref.id),
-    getAll:async (...refs)=>refs.map(({id})=>({id,data:()=>entry,updateTime:{toMillis:()=>123}}))
+    getAll:async (...refs)=>refs.map(({id})=>({id,exists:blocked && id===require("crypto").createHash("sha256").update(phone).digest("hex"),data:()=>entry,updateTime:{toMillis:()=>123}}))
   })};
   const route = load('app/api/notifications/sms/route.ts', {
     '@/lib/session':{getAdminSession:async()=>admin && {uid:'staff'}},
@@ -65,6 +65,9 @@ test('SMS route enforces live admin access, refreshes consent, deduplicates phon
   entry.smsOptOut=true;
   assert.equal((await send()).status,409);
   entry.smsOptOut=false;
+  blocked=true;
+  assert.equal((await send()).status,409);
+  blocked=false;
   assert.equal((await send()).status,200);
   assert.equal((await send()).status,409);
   assert.equal(calls,1);
@@ -162,4 +165,59 @@ test("inbox requires an admin in Live Beta",async()=>{
   assert.equal((await read()).status,403);
   admin=true;workspace="test";assert.equal((await read()).status,403);
   workspace="live-beta";assert.equal((await read()).status,200);
+});
+
+test('email acceptance alone leaves SMS consent pending', () => {
+  const row = sms.consentRecord({...entry,smsConsent:null},{status:'accepted',createdAt:{toMillis:()=>123}});
+  assert.equal(row.invitation,'Sent');
+  assert.equal(row.invitedAt,123);
+  assert.equal(row.status,'Awaiting consent');
+  assert.deepEqual(row.choices,[]);
+});
+test('consent details show valid channels only and honor opt-outs', () => {
+  const both = {...entry,role:'driver',promoSmsConsent:{version:sms.promoConsentVersion,phone,at:{toMillis:()=>456},source:'live-beta-email-preferences'}};
+  const row = sms.consentRecord(both);
+  assert.equal(row.status,'Opted in');
+  assert.deepEqual(row.choices.map(c=>c.label),['Beta updates','Promotions']);
+  assert.equal(row.choices[1].at,456);
+  assert.equal(row.choices[1].source,'live-beta-email-preferences');
+  assert.equal(sms.consentRecord({...both,phoneNumber:'+14045550101'}).status,'Awaiting consent');
+  const stopped = sms.consentRecord({...both,smsOptOut:true});
+  assert.equal(stopped.status,'Opted out');
+  assert.deepEqual(stopped.choices,[]);
+});
+
+test('manual preferences require confirmation and current records, audit both actions and protect opt-outs',async()=>{
+  const member={status:'approved',role:'driver',phoneNumber:phone};
+  const logs=[];
+  let blocked=false;
+  const db={collection:name=>({doc:id=>({name,id:id||'audit'})}),runTransaction:fn=>fn({
+    get:async ref=>ref.name==='betaWaitlist'?{data:()=>member,updateTime:{toMillis:()=>42}}:{exists:blocked},
+    update:(_,data)=>Object.assign(member,data),
+    create:(ref,data)=>{if(ref.name==='audits') logs.push(data);else if(ref.name==='smsSuppression')blocked=true;}
+  })};
+  const route=load('app/api/notifications/sms/consent/route.ts',{
+    '@/lib/session':{getAdminSession:async()=>({uid:'staff'})},
+    '@/lib/workspace':{currentWorkspace:async()=>'live-beta'},
+    '@/lib/firebaseAdmin':{getWorkspaceDb:async()=>db},
+    '@/lib/smsInvitations':{hash:x=>x},'@/lib/sms':sms
+  });
+  const post=async overrides=>(await route.POST(new Request('https://example.com',{method:'POST',
+    headers:{'content-type':'application/json','x-rydr-workspace':'live-beta'},
+    body:JSON.stringify({action:'verbal',id:'member',revision:42,phone,channel:'phone',confirmed:true,at:Date.now()-5000,...overrides})
+  }))).status;
+  assert.equal(await post({confirmed:false}),400);
+  assert.equal(await post({channel:'email'}),400);
+  assert.equal(await post({revision:41}),409);
+  assert.equal(await post({phone:'+14045550101'}),409);
+  assert.equal(await post({}),200);
+  assert.equal(sms.eligiblePhone(member),phone);
+  assert.equal(sms.eligiblePhone(member,true),null);
+  assert.equal(logs[0].adminUid,'staff');
+  assert.equal(logs[0].script,sms.verbalScript);
+  assert.equal(await post({action:'stop',channel:'text'}),200);
+  assert.equal(blocked,true);
+  assert.equal(sms.eligiblePhone(member),null);
+  assert.equal(await post({}),409);
+  assert.equal(logs.length,2);
 });

@@ -2,6 +2,7 @@
 
 import "./sms.css";
 import { Users, BadgeCheck, Send, MessageSquareText, TicketPercent, RefreshCw, Radio, ChevronDown, Mail, History as HistoryIcon, Search } from "lucide-react";
+import SmsConsent from "./SmsConsent";
 import SmsInbox from "./SmsInbox";
 import SmsPreview from "./SmsPreview";
 import SmsInvitations from "./SmsInvitations";
@@ -22,7 +23,7 @@ const button = "sms-action";
 export default function SmsComposer() {
   const workspace = useWorkspace();
   const [data, setData] = useState<Data>();
-  const [inbox,setInbox] = useState(false);
+  const [view,setView] = useState(0);
   const [replyCount,setReplyCount] = useState(0);
   const [promo, setPromo] = useState(false);
   const [offerId, setOfferId] = useState("");
@@ -117,14 +118,15 @@ export default function SmsComposer() {
       </div>
     </div>
     <div className="flex flex-wrap gap-2 border-b border-line" aria-label="SMS views">
-      {["Compose","Inbox"].map((label,i)=><button key={label} aria-pressed={inbox===!!i} onClick={()=>setInbox(!!i)}
-        className={`flex items-center gap-2 border-b-[3px] px-4 py-3 text-sm font-semibold ${inbox===!!i?"border-fuchsia-600 text-fuchsia-800":"border-transparent text-slate-500"}`}>
-        {i?<Mail size={17}/>:<MessageSquareText size={17}/>}{label}
+      {["Compose","Inbox","SMS Consent"].map((label,i)=><button key={label} aria-pressed={view===i} onClick={()=>setView(i)}
+        className={`flex items-center gap-2 border-b-[3px] px-4 py-3 text-sm font-semibold ${view===i?"border-fuchsia-600 text-fuchsia-800":"border-transparent text-slate-500"}`}>
+        {i===2?<BadgeCheck size={17}/>:i?<Mail size={17}/>:<MessageSquareText size={17}/>}{label}
         {i===1 && replyCount>0 && <span className="rounded-full bg-teal-100 px-2 text-xs text-teal-800" title="Incoming messages loaded">{replyCount}</span>}
       </button>)}
     </div>
-    <SmsInbox active={inbox} contacts={data?.recipients??[]} onCount={setReplyCount}/>
-    <div hidden={inbox} className="space-y-5">
+    <SmsInbox active={view===1} contacts={data?.recipients??[]} onCount={setReplyCount}/>
+    {view===2 && <SmsConsent onChange={()=>{setSelected([]);setReview("");void load();}}/>}
+    <div hidden={view!==0} className="space-y-5">
     <div className="grid grid-cols-3 gap-2 sm:gap-4" aria-live="polite">
       {[
         {label:"Phone numbers",value:phoneCount,Icon:Users,color:"bg-blue-50 text-blue-800"},

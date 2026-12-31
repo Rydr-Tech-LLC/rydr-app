@@ -22,6 +22,7 @@ export async function POST(request: Request) {
     const groups = groupInvites(rows.map(doc=>({id:doc.id,data:doc.data() ?? {}})));
     const person = groups[0];
     if (groups.length !== 1 || person.ids.length !== refs.length || hash(person.email+"|"+person.phone) !== data.identity) return null;
+    if ((await tx.get(db.collection("smsSuppression").doc(hash(person.phone)))).exists) return null;
     if (!save) return {ending:person.phone.slice(-4),bothRoles:person.ids.length>1};
     const at = FieldValue.serverTimestamp();
     const consent = { at, phone:person.phone, source:"live-beta-email-preferences", linkId:link.id };

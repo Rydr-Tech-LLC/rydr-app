@@ -24,23 +24,26 @@ export async function GET() {
   const { db } = context;
   const fields = ["firstName","lastName","legalFirstName","legalLastName","legalName","displayName","phoneNumber","phoneE164",
     "accountStatus","driverApprovalStatus","deletedAt","disabled","smsConsent","promoSmsConsent","smsOptOut","smsOptOutAt"];
-  const [sender, people, recent, riders, drivers, offers] = await Promise.all([
+  const [sender, people, recent, riders, drivers, offers, blocks] = await Promise.all([
     senderReadiness(),
     db.collection("betaWaitlist").get(),
     db.collection(history).orderBy("createdAt", "desc").limit(10).get(),
     db.collection("riders").select(...fields).get(),
     db.collection("drivers").select(...fields).get(),
     db.collection("promotions").where("status", "==", "active").get(),
+    db.collection("smsSuppression").select("at").get(),
   ]);
   const promotions = offers.docs.flatMap(doc => {
     const offer = smsPromotion(doc.data());
     return offer ? [{ ...offer, id: doc.id, revision: doc.updateTime.toMillis() }] : [];
   });
+  const suppressed = new Set(blocks.docs.map(doc=>doc.id));
   const recipients = [...people.docs,...riders.docs,...drivers.docs].flatMap(doc => {
     const source = doc.ref.parent.id;
     const data = directoryPerson(source,doc.data());
     if (!["rider","driver"].includes(data.role) || data.deletedAt || data.accountStatus === "removed") return [];
     const phone = usNumber(data.phoneNumber) ?? "";
+    if (phone && suppressed.has(digest(phone))) data.smsOptOut = true;
     return [{ id:source + ":" + doc.id, source, name:directoryName(data), phone, ending:phone.slice(-4),
       beta:!!eligiblePhone(data), promo:!!eligiblePhone(data,true), role:data.role, status:data.status ?? "pending",
       revision:digest(doc.id + doc.updateTime.toMillis()) }];
@@ -95,6 +98,8 @@ export async function POST(request: NextRequest) {
         (item.id === source + ":" + doc.id || (source === "betaWaitlist" && item.id === doc.id)) && item.revision === digest(doc.id + doc.updateTime!.toMillis()))) return null;
       phones.add(phone);
     }
+    const blocks = await tx.getAll(...[...phones].map(phone=>db.collection("smsSuppression").doc(digest(phone))));
+    if (blocks.some(doc=>doc.exists)) return null;
     const createdAt = FieldValue.serverTimestamp();
     tx.create(record, { body, promotionId: input.promotionId ?? null, createdBy: uid, createdAt, status: "sending", size: phones.size, counts: {} });
     tx.create(audit, { adminUid: uid, action: isPromo ? "Send promotion SMS" : "Send beta SMS", targetType: history, targetId: record.id, createdAt });
