@@ -62,16 +62,19 @@ export default function Notifications() {
   const input = "mt-2 w-full border border-line px-3 py-2.5 text-sm text-ink";
   const action = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition disabled:opacity-50";
   return <div className="space-y-6">
-    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-red-500 via-fuchsia-700 to-blue-700 p-6 text-white sm:p-8">
+    {!sms && <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-red-500 via-fuchsia-700 to-blue-700 p-6 text-white sm:p-8">
       <div className="pointer-events-none absolute -right-12 -top-16 h-64 w-64 rounded-full border-[32px] border-white/10" aria-hidden="true" />
       <div className="relative flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
         <div><div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold"><Bell size={13} /> Rider & driver communications</div><h1 className="text-3xl font-semibold tracking-tight">Notifications</h1><p className="mt-2 max-w-xl text-sm leading-6 text-white/85">The right message, at the right moment. Bring your beta community along for the ride.</p></div>
         <button onClick={() => document.getElementById(sms ? "sms-text" : "notification-title")?.focus()} className={`${action} shrink-0 bg-white text-fuchsia-800 shadow-sm`}><Send size={16} /> New announcement</button>
       </div>
-    </div>
+    </div>}
+    <div className="flex flex-wrap items-center justify-between gap-3">
+    {sms && <h1 className="text-2xl font-bold tracking-tight text-ink">Notifications</h1>}
     <div className="mc-segment w-fit">
       <button aria-pressed={!sms} onClick={() => setSms(false)}>App push</button>
       <button aria-pressed={sms} onClick={() => setSms(true)}>Text messages (SMS)</button>
+    </div>
     </div>
     {sms ? <SmsComposer /> : <>
     {error && <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}

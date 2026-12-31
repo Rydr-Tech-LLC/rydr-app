@@ -132,3 +132,34 @@ test('account directory uses profile status, contact aliases and explicit consen
   assert.equal(sms.eligiblePhone(rider),phone);
   assert.equal(sms.eligiblePhone(sms.directoryPerson('riders',{...entry,accountStatus:'suspended'})),null);
 });
+
+test("inbox only reads replies for the configured number and matching sent context",async t=>{
+  const inbox=load("lib/smsReplies.ts",{"server-only":{},"./twilioSms":twilio});
+  const sender="+12025550100",config={sid:"ACtest",token:"dummy",sender:{From:sender}};
+  const msg={sid:"SM1",account_sid:"ACtest",from:phone,to:sender,direction:"inbound",body:"Hello",date_sent:"2026-12-30T12:00:00Z"};
+  const sent={...msg,sid:"SM2",direction:"outbound-api",to:phone,from:sender};
+  const mock=t.mock.method(global,"fetch",async(url,opts)=>{
+    assert.equal(new URL(url).hostname,"api.twilio.com");
+    assert.equal(opts.method??"GET","GET");
+    return Response.json({messages:[msg,sent,{...msg,to:"+12025550000"},{...msg,account_sid:"ACother"}],next_page_uri:"/Messages.json?PageToken=abc"});
+  });
+  const first=await inbox.readMessages(config);
+  assert.equal(first.next,"abc");
+  assert.deepEqual(first.messages.map(m=>m.id),["SM1"]);
+  assert.equal(new URL(mock.mock.calls[0].arguments[0]).searchParams.get("To"),sender);
+  assert.deepEqual((await inbox.readMessages(config,phone)).messages.map(m=>m.id),["SM2"]);
+  mock.mock.mockImplementation(async()=>Response.json({},{status:403}));
+  await assert.rejects(inbox.readMessages(config));
+});
+test("inbox requires an admin in Live Beta",async()=>{
+  let admin=false,workspace="live-beta";
+  const api=load("app/api/notifications/sms/replies/route.ts",{
+    "@/lib/session":{getAdminSession:async()=>admin},
+    "@/lib/workspace":{currentWorkspace:async()=>workspace},
+    "@/lib/twilioSms":{smsConfig:()=>({sender:{From:phone}})},
+    "@/lib/smsReplies":{readMessages:async()=>({messages:[]})}});
+  const read=()=>api.POST(new Request("https://example.com",{method:"POST",headers:{"x-rydr-workspace":"live-beta"},body:"{}"}));
+  assert.equal((await read()).status,403);
+  admin=true;workspace="test";assert.equal((await read()).status,403);
+  workspace="live-beta";assert.equal((await read()).status,200);
+});

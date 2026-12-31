@@ -42,3 +42,7 @@ The SMS tab checks Twilio for the exact sending number and current toll-free reg
 Use All roles and All statuses for the entire eligible list. Search matches names or formatted phone digits and retains prior selections. Full numbers are available to the admin client for search but masked in the list. Select all adds the current matches.
 
 Promotion uses separate promo-sms-v1 consent and checks for MARKETING in the approved Twilio registration. The selected active offer supplies the audience, title, optional code and expiration. Beta-only offers require approved applications. New-user and account-specific offers are excluded because the waitlist alone cannot verify account eligibility. Use the extra message to explain applicable restrictions. Sending an announcement does not issue a reward or change redemption rules.
+
+### SMS inbox
+
+Live Beta admins can open Text messages (SMS) → Inbox to read messages addressed to the configured Twilio number. While the SMS tab is visible, it checks every 30 seconds. The badge counts loaded replies, including previously viewed ones. The most recent 100 inbound messages load first. Load earlier replies to see older conversations. Each thread also requests up to 100 recent outbound messages to that sender for context. The view uses Twilio's message history, does not copy reply bodies into Firestore, and does not send automatic replies or interpret a reply as consent. Media attachments are not downloaded.
