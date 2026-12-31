@@ -45,7 +45,7 @@ Promotion uses separate promo-sms-v1 consent and checks for MARKETING in the app
 
 ### SMS inbox
 
-Live Beta admin and marketing staff can open Text messages (SMS) → Inbox to read messages addressed to the configured Twilio number. While the SMS tab is visible, it checks every 30 seconds. The badge counts loaded replies, including previously viewed ones. The most recent 100 inbound messages load first. Load earlier replies to see older conversations. Each incoming text has its own expandable row. Opening one retrieves up to 100 recent outbound texts for that number to find the preceding message. The view uses Twilio's message history, does not copy reply bodies into Firestore, and does not send automatic replies or interpret a reply as consent. Media attachments are not downloaded.
+Live Beta admin and marketing staff can open Text messages (SMS) → Inbox to read messages addressed to the configured Twilio number. While the SMS tab is visible, it checks every 30 seconds. The badge counts unread replies among loaded messages. Expand a reply to mark it read or unread. Delete asks for confirmation and hides the reply from the shared inbox while retaining the original in Twilio. Changes apply to all staff. Firestore stores only message IDs, state, staff IDs and timestamps for these actions. The most recent 100 inbound messages load first. Load earlier replies to see older conversations. Each incoming text has its own expandable row. Opening one retrieves up to 100 recent outbound texts for that number to find the preceding message. The view uses Twilio's message history, does not copy reply bodies into Firestore, and does not send automatic replies or interpret a reply as consent. Media attachments are not downloaded.
 
 ## Reusing a completed SMS
 

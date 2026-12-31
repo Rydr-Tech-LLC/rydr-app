@@ -154,12 +154,13 @@ test("inbox only reads replies for the configured number and matching sent conte
   mock.mock.mockImplementation(async()=>Response.json({},{status:403}));
   await assert.rejects(inbox.readMessages(config));
 });
-test("inbox requires an admin in Live Beta",async()=>{
+test("inbox requires authorized staff in Live Beta",async()=>{
   let admin=false,workspace="live-beta";
   const api=load("app/api/notifications/sms/replies/route.ts",{
     "@/lib/session":{getMissionControlSession:async()=>admin},
     "@/lib/workspace":{currentWorkspace:async()=>workspace},
     "@/lib/twilioSms":{smsConfig:()=>({sender:{From:phone}})},
+    "@/lib/firebaseAdmin":{getWorkspaceDb:async()=>({collection:()=>({select:()=>({get:async()=>({docs:[]})})})})},
     "@/lib/smsReplies":{readMessages:async()=>({messages:[]})}});
   const read=()=>api.POST(new Request("https://example.com",{method:"POST",headers:{"x-rydr-workspace":"live-beta"},body:"{}"}));
   assert.equal((await read()).status,403);
@@ -280,4 +281,45 @@ test('marketing staff can reopen a completed send without writing or sending',as
   assert.deepEqual((await open()).draft,{text:'Hello',selected:['betaWaitlist:contact'],offerId:'',total:1});
   blocks.push({id:digest(phone)});
   assert.deepEqual((await open()).draft.selected,[]);
+});
+
+test('shared inbox retains read replies and hides deleted messages even after a stale edit',async()=>{
+  const id='SM'+'a'.repeat(32), other='SM'+'b'.repeat(32);
+  const states=new Map();
+  const collection={
+    doc:key=>({set:async(fields,options)=>{
+      assert.equal(options.merge,true);
+      states.set(key,{...states.get(key),...fields});
+    }}),
+    select:()=>({get:async()=>({docs:[...states].map(([id,value])=>({id,data:()=>value}))})})
+  };
+  let uid='admin';
+  const api=load("app/api/notifications/sms/replies/route.ts",{
+    "@/lib/session":{getMissionControlSession:async()=>({uid})},
+    "@/lib/workspace":{currentWorkspace:async()=>'live-beta'},
+    "@/lib/twilioSms":{smsConfig:()=>({sender:{From:phone}})},
+    "@/lib/firebaseAdmin":{getWorkspaceDb:async()=>({collection:()=>collection})},
+    "@/lib/smsReplies":{readMessages:async()=>({messages:[{id,body:'private'},{id:other}],next:null})}
+  });
+  const post=body=>api.POST(new Request("https://example.com",{method:"POST",headers:{"content-type":"application/json","x-rydr-workspace":"live-beta"},body:JSON.stringify(body)}));
+  const inbox=async()=> (await post({})).json();
+  const unread=page=>page.messages.filter(m=>!page.seen.includes(m.id)).length;
+  assert.equal((await post({id:'bad',action:'delete'})).status,400);
+  assert.equal((await post({id,action:'archive'})).status,400);
+  assert.equal(unread(await inbox()),2);
+  await post({id,action:'read'});
+  uid='marketing';
+  const page=await inbox();
+  assert.equal(page.messages.length,2);
+  assert.equal(unread(page),1);
+  await post({id,action:'unread'});
+  assert.equal(unread(await inbox()),2);
+  await post({id,action:'delete'});
+  await post({id,action:'unread'});
+  await post({id:other,action:'read'});
+  const final=await inbox();
+  assert.equal(unread(final),0);
+  assert.deepEqual(final.messages,[{id:other}]);
+  assert.equal(states.get(id).deletedBy,'marketing');
+  assert.equal(states.get(id).body,undefined);
 });

@@ -148,7 +148,7 @@ export default function SmsComposer() {
       {["Compose","Inbox","SMS Consent"].map((label,i)=><button key={label} aria-pressed={view===i} onClick={()=>setView(i)}
         className={`flex items-center gap-2 border-b-[3px] px-4 py-3 text-sm font-semibold ${view===i?"border-fuchsia-600 text-fuchsia-800":"border-transparent text-slate-500"}`}>
         {i===2?<BadgeCheck size={17}/>:i?<Mail size={17}/>:<MessageSquareText size={17}/>}{label}
-        {i===1 && replyCount>0 && <span className="rounded-full bg-teal-100 px-2 text-xs text-teal-800" title="Incoming messages loaded">{replyCount}</span>}
+        {i===1 && replyCount>0 && <span className="rounded-full bg-teal-100 px-2 text-xs text-teal-800" title="Unread replies loaded">{replyCount}</span>}
       </button>)}
     </div>
     <SmsInbox active={view===1} contacts={data?.recipients??[]} onCount={setReplyCount}/>
