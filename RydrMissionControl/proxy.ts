@@ -31,6 +31,7 @@ export function proxy(request: NextRequest) {
       ["POST", "OPTIONS"].includes(request.method)
     )
       workspace = "live-beta";
+    if (pathname === "/api/sms-preferences") workspace = "live-beta";
     if (!workspace && !["/api/session"].includes(pathname))
       return NextResponse.json(
         { error: "Workspace context is required" },
@@ -38,6 +39,7 @@ export function proxy(request: NextRequest) {
       );
   }
   const publicPath =
+    pathname === "/sms-preferences" ||
     pathname === "/login" ||
     pathname.startsWith("/api/") ||
     pathname.startsWith("/_next/") ||

@@ -1,5 +1,6 @@
 "use client";
 
+import SmsInvitations from "./SmsInvitations";
 import { useCallback, useEffect, useState } from "react";
 import { useWorkspace } from "@/components/WorkspaceContext";
 import { matchesContact, smsBody, smsLimit } from "@/lib/sms";
@@ -140,6 +141,7 @@ export default function SmsComposer() {
         </> : <button className={button} disabled={!canReview || busy} onClick={() => setReview(crypto.randomUUID())}>Review SMS ({unique.length})</button>}
       </section>
     </div>
+    <SmsInvitations />
     <section className="mc-panel space-y-3">
       <h2 className="font-semibold">Recent SMS sends</h2>
       <p className="text-xs text-muted">Accepted means Twilio received the request. Check Twilio for final delivery. Check unknown results before resending.</p>
