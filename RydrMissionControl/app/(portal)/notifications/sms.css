@@ -61,3 +61,10 @@
   .sms-studio [role=listbox],.sms-phone,.sms-studio .sms-stat strong {animation:sms-arrive .24s ease-out}
   @keyframes sms-arrive{from{transform:translateY(5px);opacity:.6}to{transform:none;opacity:1}}
 }
+.sms-inbox-head {color:white;background:radial-gradient(ellipse at 90% 105%,#047b83,transparent 52%),linear-gradient(112deg,#8539b9,#4634ad 53%,#2654ae)}
+.sms-inbox-row {display:flex;align-items:center;gap:14px;width:100%;padding:17px 20px;text-align:left;border-left:3px solid transparent}
+.sms-inbox-row:hover {background:#f8f7ff}
+.sms-inbox-row[aria-expanded="true"] {border-color:#7551e0}
+.sms-inbox-row[aria-expanded="true"]>svg{transform:rotate(180deg)}
+.sms-inbox-row:focus-visible {outline-offset:-3px!important}
+@media(max-width:550px){.sms-inbox-row{padding:14px 10px;gap:9px}}

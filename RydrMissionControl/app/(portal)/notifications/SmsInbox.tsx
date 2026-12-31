@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Inbox, RefreshCw, Search, MessageCircle } from "lucide-react";
+import { Inbox, RefreshCw, Search, MessageCircle, ChevronDown, ArrowDownLeft, X } from "lucide-react";
 import type { SmsReply } from "@/lib/smsReplies";
 import type { Person } from "./RecipientPicker";
 
@@ -53,13 +53,11 @@ export default function SmsInbox({contacts,active,onCount}:{contacts:Person[];ac
     return names.size===1?[...names][0]:phone;
   };
   const term=query.trim().toLowerCase();
-  const latest=new Map<string,SmsReply>();
-  for(const msg of incoming) {
-    if(latest.has(msg.phone))continue;
-    if(!term || name(msg.phone).toLowerCase().includes(term) || msg.body.toLowerCase().includes(term) ||
-      (term.match(/\d/)&&msg.phone.includes(term.replace(/\D/g,"")))) latest.set(msg.phone,msg);
-  }
-  const peer=latest.has(current)?current:[...latest.keys()][0];
+  const digits=term.replace(/\D/g,"");
+  const matches=incoming.filter(m=>!term || name(m.phone).toLowerCase().includes(term) ||
+    m.body.toLowerCase().includes(term) || (!!digits && m.phone.includes(digits)));
+  const selected=matches.find(m=>m.id===current);
+  const peer=selected?.phone;
   useEffect(()=>{
     if(!active||!peer||!/^\+[1-9]\d{6,14}$/.test(peer))return;
     const controller=new AbortController();
@@ -68,44 +66,72 @@ export default function SmsInbox({contacts,active,onCount}:{contacts:Person[];ac
       .catch(()=>{if(!controller.signal.aborted)setContextError(true);});
     return ()=>controller.abort();
   },[active,peer,updated]);
-  const thread=combine([...incoming,...sent].filter(m=>m.phone===peer));
+  const previous=selected && sent.filter(m=>m.phone===peer && m.at<=selected.at).sort((a,b)=>b.at-a.at)[0];
   if(!active)return null;
-  return <section className="mc-panel !p-0 overflow-hidden">
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-5">
-      <div><h3 className="flex items-center gap-2 font-semibold"><Inbox size={19} className="text-violet-600"/>Replies</h3>
-        <p className="mt-1 text-xs text-muted">Checks every 30 seconds while this page is visible. {updated? "Last checked "+time(updated):""}</p></div>
-      <button className="sms-template inline-flex items-center gap-2" disabled={loading} onClick={()=>load()}><RefreshCw size={14} className={loading?"animate-spin":""}/>Refresh</button>
+  return <section className="mc-panel !p-0 overflow-hidden" aria-label="Incoming text messages">
+    <div className="sms-inbox-head flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+      <div className="flex items-center gap-3">
+        <span className="rounded-2xl bg-white/20 p-3"><Inbox size={22}/></span>
+        <div><h3 className="text-lg font-semibold">Incoming texts</h3>
+          <p className="text-xs text-white/90">{updated?"Last checked "+time(updated):loading?"Checking Twilio…":"Ready to refresh"} · Updates every 30s</p>
+        </div>
+      </div>
+      <button className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-indigo-800" disabled={loading} onClick={()=>load()}>
+        <RefreshCw size={14} className={loading?"motion-safe:animate-spin":""}/>Refresh
+      </button>
     </div>
     {error&&<p role="alert" className="bg-amber-50 p-4 text-sm text-amber-900">{error}</p>}
-    <div className="grid md:grid-cols-[minmax(255px,35%)_1fr]">
-      <div className="min-w-0 border-r border-line">
-        <label className="relative block p-4"><Search size={15} className="absolute left-7 top-7 text-muted"/>
-          <input type="search" aria-label="Search replies" placeholder="Name, number or reply" value={query} onChange={e=>setQuery(e.target.value)} className="w-full border !pl-9 pr-2 text-sm"/></label>
-        <div className="max-h-56 overflow-auto md:max-h-[460px]">
-          {[...latest].map(([phone,m])=><button key={phone} aria-pressed={peer===phone} onClick={()=>setCurrent(phone)}
-            className={`w-full border-l-4 px-4 py-4 text-left ${peer===phone?"border-violet-600 bg-violet-50":"border-transparent hover:bg-slate-50"}`}>
-            <span className="flex items-center justify-between gap-2"><strong className="truncate text-sm">{name(phone)}</strong><small className="shrink-0 text-[10px] text-muted">{time(m.at)}</small></span>
-            <span className="mt-1 block truncate text-xs text-muted">{content(m)}</span>
-          </button>)}
-          {!latest.size&&<p className="px-5 pb-5 text-sm text-muted">{loading?"Checking Twilio…":term?"No matching replies.":error?"Inbox unavailable.":"No conversations yet."}</p>}
-        </div>
-        {next&&<button disabled={loading} onClick={()=>load(next)} className="m-4 text-sm font-semibold text-violet-700">Load earlier replies</button>}
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+      <div className="relative w-full sm:max-w-sm">
+        <Search size={16} className="pointer-events-none absolute left-3 top-3 text-muted"/>
+        <input type="search" aria-label="Search incoming texts" placeholder="Search name, number or message" value={query}
+          onChange={e=>{setQuery(e.target.value);setCurrent("");}} className="w-full border !pl-10 pr-2 text-sm"/>
       </div>
-      <div className="min-w-0 bg-gradient-to-br from-indigo-50 via-white to-rose-50 p-5">
-        {peer?<><h3 className="font-semibold">{name(peer)}</h3>
-          <p className="mb-4 text-xs text-muted">{peer} · Newest first · Times shown in your time zone</p>
-          {contextError&&<p className="text-sm text-amber-800">Sent messages could not be loaded.</p>}
-          <div className="max-h-[460px] space-y-4 overflow-auto">
-            {thread.map(m=><div key={m.id} className={`w-fit max-w-[90%] ${m.incoming?"":"ml-auto"}`}>
-              <p className={`whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm shadow-sm ${m.incoming?"rounded-bl-sm border border-indigo-100 bg-white":"rounded-br-sm bg-indigo-700 text-white"}`}>{content(m)}</p>
-              <p className="mt-1 text-[11px] text-muted">{m.incoming?"Received":"Rydr · "+m.status} · {time(m.at)}</p>
-            </div>)}
-          </div></>:<div className="flex min-h-72 flex-col items-center justify-center gap-3 text-center">
-            <MessageCircle className="rounded-2xl bg-violet-100 p-3 text-violet-700" size={52}/>
-            <h3 className="font-semibold">{term?"Search your inbox":"Customer replies will appear here"}</h3>
-            <p className="max-w-xs text-sm text-muted">Select a conversation to see incoming texts alongside recent messages from Rydr.</p>
-          </div>}
-      </div>
+      <span aria-live="polite" className="rounded-full bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800">{matches.length} {matches.length===1?"message":"messages"}</span>
+    </div>
+    <div className="max-h-[62vh] overflow-y-auto overscroll-contain">
+      {matches.length>0 && <ul className="divide-y divide-slate-100">
+        {matches.map(m=>{
+          const expanded=m.id===current;
+          const sender=name(m.phone);
+          const known=sender!==m.phone;
+          const initials=sender.split(/\s+/).slice(0,2).map(n=>n[0]).join("").toUpperCase();
+          return <li key={m.id} className={expanded?"bg-indigo-50/60":""}>
+            <button type="button" aria-expanded={expanded} aria-controls={"incoming-"+m.id}
+              className="sms-inbox-row" onClick={()=>setCurrent(expanded?"":m.id)}>
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-sm font-bold ${known?"bg-violet-100 text-violet-800":"bg-teal-100 text-teal-800"}`}>
+                {known?initials:<ArrowDownLeft size={19}/>}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <span className="truncate text-sm font-semibold text-ink">{sender}</span>
+                  <time className="text-xs text-slate-500">{time(m.at)}</time>
+                </span>
+                <span className="mt-1 block truncate text-sm text-slate-600">{expanded?(known?m.phone:"Incoming SMS"):content(m)}</span>
+              </span>
+              <ChevronDown className="shrink-0 text-violet-700" size={18}/>
+            </button>
+            <div id={"incoming-"+m.id} hidden={!expanded} className="px-4 pb-5 sm:pl-[76px] sm:pr-12">
+              {expanded && <div className="space-y-4 rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm">
+                <p className="whitespace-pre-wrap break-words text-[15px] leading-6 text-ink">{content(m)}</p>
+                {m.media>0&&<p className="text-xs text-muted">Attachments are available in Twilio.</p>}
+                {previous&&<details className="border-t border-line pt-3">
+                  <summary className="flex items-center justify-between gap-2 text-xs font-semibold text-indigo-700">Previous text from Rydr · {time(previous.at)}<ChevronDown size={15}/></summary>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600">{content(previous)}</p>
+                </details>}
+                {contextError&&<p className="text-xs text-amber-800">Previous sent text unavailable.</p>}
+                <button className="sms-template inline-flex items-center gap-1" onClick={()=>setCurrent("")}><X size={13}/>Close message</button>
+              </div>}
+            </div>
+          </li>;
+        })}
+      </ul>}
+      {!matches.length&&<div className="flex min-h-64 flex-col items-center justify-center gap-3 bg-gradient-to-br from-indigo-50 via-white to-rose-50 p-6 text-center">
+        <MessageCircle className="rounded-2xl bg-violet-100 p-3 text-violet-700" size={52}/>
+        <h3 className="font-semibold">{error?"Inbox unavailable":loading&&!updated?"Checking Twilio…":term?"No matching messages":"No incoming texts yet"}</h3>
+        <p className="max-w-sm text-sm text-muted">{error?"Refresh to try again.":term?"Try another name, phone number or phrase.":"Replies will appear here, newest first. Select a message to read it in full."}</p>
+      </div>}
+      {next&&<button disabled={loading} onClick={()=>load(next)} className="m-4 text-sm font-semibold text-violet-700">Load earlier replies</button>}
     </div>
   </section>;
 }
