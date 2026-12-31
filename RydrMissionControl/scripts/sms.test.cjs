@@ -188,12 +188,15 @@ test('consent details show valid channels only and honor opt-outs', () => {
 });
 
 test('manual preferences require confirmation and current records, audit both actions and protect opt-outs',async()=>{
-  const member={status:'approved',role:'driver',phoneNumber:phone};
+  const member={status:'approved',role:'driver',phoneNumber:phone,email:'alex@example.com'};
+  const rider={...member,role:'rider',email:' ALEX@example.com ',phoneNumber:'404-555-0100'};
+  const docs=[member,rider].map((m,i)=>({id:i?'rider':'member',ref:m,data:()=>m,updateTime:{toMillis:()=>42}}));
+  const revision=sms.consentGroups(docs)[0].revision;
   const logs=[];
   let blocked=false;
-  const db={collection:name=>({doc:id=>({name,id:id||'audit'})}),runTransaction:fn=>fn({
-    get:async ref=>ref.name==='betaWaitlist'?{data:()=>member,updateTime:{toMillis:()=>42}}:{exists:blocked},
-    update:(_,data)=>Object.assign(member,data),
+  const db={collection:name=>({where:()=>({name}),doc:id=>({name,id:id||'audit'})}),runTransaction:fn=>fn({
+    get:async ref=>ref.name==='betaWaitlist'?{docs}:{exists:blocked},
+    update:(ref,data)=>Object.assign(ref,data),
     create:(ref,data)=>{if(ref.name==='audits') logs.push(data);else if(ref.name==='smsSuppression')blocked=true;}
   })};
   const route=load('app/api/notifications/sms/consent/route.ts',{
@@ -204,7 +207,7 @@ test('manual preferences require confirmation and current records, audit both ac
   });
   const post=async overrides=>(await route.POST(new Request('https://example.com',{method:'POST',
     headers:{'content-type':'application/json','x-rydr-workspace':'live-beta'},
-    body:JSON.stringify({action:'verbal',id:'member',revision:42,phone,channel:'phone',confirmed:true,at:Date.now()-5000,...overrides})
+    body:JSON.stringify({action:'verbal',id:'member',revision,phone,channel:'phone',confirmed:true,at:Date.now()-5000,...overrides})
   }))).status;
   assert.equal(await post({confirmed:false}),400);
   assert.equal(await post({channel:'email'}),400);
@@ -213,11 +216,26 @@ test('manual preferences require confirmation and current records, audit both ac
   assert.equal(await post({}),200);
   assert.equal(sms.eligiblePhone(member),phone);
   assert.equal(sms.eligiblePhone(member,true),null);
+  assert.equal(sms.eligiblePhone(rider),phone);
+  assert.equal(sms.groupedConsent([rider,member]).choices.length,1);
+  assert.deepEqual(logs[0].targetIds,['member','rider']);
   assert.equal(logs[0].adminUid,'staff');
   assert.equal(logs[0].script,sms.verbalScript);
   assert.equal(await post({action:'stop',channel:'text'}),200);
   assert.equal(blocked,true);
+  assert.equal(rider.smsOptOut,true);
   assert.equal(sms.eligiblePhone(member),null);
   assert.equal(await post({}),409);
   assert.equal(logs.length,2);
+});
+
+test('consent groups match both contact fields and exclude inactive applications',()=>{
+  const doc=(id,extra={})=>({id,updateTime:{toMillis:()=>50},data:()=>({...entry,email:'a@example.com',...extra})});
+  const groups=sms.consentGroups([doc('a'),doc('b',{role:'driver',email:'A@example.com',phoneNumber:phone}),
+    doc('c',{email:'other@example.com'}),doc('d',{phoneNumber:'+14045550101'}),doc('e',{status:'pending'})]);
+  assert.equal(groups.length,3);
+  assert.equal(groups[0].role,'rider & driver');
+  assert.equal(groups[0].group.length,2);
+  assert.equal(sms.groupedConsent([entry,{...entry,smsOptOut:true}]).status,'Opted out');
+  assert.equal(sms.groupedConsent([entry,{...entry,smsConsent:null}]).betaComplete,false);
 });

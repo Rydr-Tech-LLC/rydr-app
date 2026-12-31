@@ -78,4 +78,43 @@ export function consentRecord(member: Record<string,any>, invite?: Record<string
   };
 }
 
-export const verbalScript = "May Rydr send automated Live Beta approval updates, launch announcements and reminders to this number? Consent is optional and isn’t required to join or buy anything. Frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Terms and privacy information are at rydr-go.com. Do you agree?";
+export const verbalScript = "May Rydr send automated Live Beta approval updates, launch announcements and reminders to this number for your approved rider or driver roles, including both if you have both? Consent is optional and isn’t required to join or buy anything. Frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Terms and privacy information are at rydr-go.com. Do you agree?";
+
+// The waitlist can contain a separate application for each role.
+export function consentGroups<T extends {id:string; data():Record<string,any>; updateTime:{toMillis():number}}>(docs:T[]) {
+  const groups = new Map<string,T[]>();
+  for (const doc of docs) {
+    const m = doc.data();
+    if (m.status!=="approved" || !["rider","driver"].includes(m.role) || m.deletedAt || m.accountStatus==="removed") continue;
+    const phone = usNumber(m.phoneNumber);
+    const email = String(m.email || "").trim().toLowerCase();
+    const key = phone && email ? JSON.stringify([phone,email]) : doc.id;
+    const group = groups.get(key) ?? [];
+    group.push(doc);
+    groups.set(key,group);
+  }
+  return [...groups.values()].map(group=>{
+    group.sort((a,b)=>a.id.localeCompare(b.id));
+    const revision = JSON.stringify(group.map(d=>[d.id,d.updateTime.toMillis()]));
+    const role = [...new Set(group.map(d=>String(d.data().role)))].sort().reverse().join(" & ");
+    return {group,role,revision};
+  });
+}
+
+export function groupedConsent(members:Record<string,any>[], invite?:Record<string,any>, blockedAt?:unknown) {
+  const records = members.map(m=>consentRecord(m,invite));
+  const stop = records.find(r=>r.status==="Opted out");
+  const first = records[0];
+  const stopped = !!blockedAt || !!stop;
+  const choices = stopped ? [] : records.flatMap(r=>r.choices.map(c=>({...c,role:r.role})));
+  const common = choices.filter((c,i)=>choices.findIndex(other=>other.label===c.label && other.source===c.source && other.at===c.at)===i);
+  return {...first,
+    status:stopped ? "Opted out" : choices.length ? "Opted in" : "Awaiting consent",
+    stoppedAt:blockedAt ? consentRecord({...members[0],smsOptOutAt:blockedAt}).stoppedAt : stop?.stoppedAt ?? null,
+    betaComplete:members.every(m=>!!eligiblePhone(m)),
+    choices:common.map(c=>{
+      const shared = choices.filter(other=>other.label===c.label && other.source===c.source && other.at===c.at).length===members.length;
+      return {...c,label:shared ? c.label : c.label+" · "+c.role};
+    })
+  };
+}

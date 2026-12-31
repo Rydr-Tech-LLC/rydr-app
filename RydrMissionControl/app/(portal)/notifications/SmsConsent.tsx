@@ -1,8 +1,8 @@
 "use client";
 import {useEffect,useState} from "react";
-import {verbalScript, type consentRecord} from "@/lib/sms";
+import {verbalScript, type groupedConsent} from "@/lib/sms";
 
-type Row = ReturnType<typeof consentRecord> & {id:string;revision:number};
+type Row = ReturnType<typeof groupedConsent> & {id:string;revision:string};
 const date = (ms:number|null)=>ms ? new Date(ms).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}) : "";
 const filters = ["All","Opted in","Awaiting consent","Opted out","Email sent"];
 const colors = ["bg-indigo-50 text-indigo-800","bg-teal-50 text-teal-800","bg-amber-50 text-amber-900","bg-rose-50 text-rose-800","bg-violet-50 text-violet-800"];
@@ -34,7 +34,7 @@ export default function SmsConsent({onChange}:{onChange:()=>void}){
   return <section className="mc-panel space-y-5">
     <div className="sms-inbox-head flex items-center justify-between gap-3 rounded-2xl p-5">
       <div><h3 className="text-lg font-semibold">SMS Consent</h3>
-        <p className="text-sm">Approved Live Beta applications · One row per role</p></div>
+        <p className="text-sm">Approved Live Beta members · One row per matching email and phone</p></div>
       <button className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-indigo-800" onClick={()=>refresh(v=>v+1)}>Refresh</button>
     </div>
     {notice && <p role="status" className="rounded-xl bg-teal-50 p-3 text-teal-900">{notice}</p>}
@@ -55,11 +55,11 @@ export default function SmsConsent({onChange}:{onChange:()=>void}){
           <tbody>{visible?.map(row=><tr key={row.id} className="border-b border-line">
             <td className="p-3"><strong>{row.name}</strong><div className="text-xs capitalize text-muted">{row.role} · {row.phone || "No valid number"}</div></td>
             <td className="p-3"><span className={"whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold "+colors[filters.indexOf(row.status)]}>{row.status}</span></td>
-            <td className="p-3">{row.choices.map(c=><div key={c.label}>{c.label}<div className="text-xs text-muted">{[date(c.at),c.source].filter(Boolean).join(" · ")}</div></div>)}{!row.choices.length && (date(row.stoppedAt)||"—")}</td>
+            <td className="p-3">{row.choices.map(c=><div key={c.label+c.source+c.at}>{c.label}<div className="text-xs text-muted">{[date(c.at),c.source].filter(Boolean).join(" · ")}</div></div>)}{!row.choices.length && (date(row.stoppedAt)||"—")}</td>
             <td className="p-3">{row.invitation}<div className="text-xs text-muted">{date(row.invitedAt)}</div></td>
             <td className="p-3">
               {row.phone && row.status!=="Opted out" && <div className="flex flex-wrap gap-2">
-                {!row.choices.some(c=>c.label==="Beta updates") && <button className="rounded-lg bg-indigo-50 px-3 py-2 font-semibold text-indigo-800" onClick={()=>{setNotice("");setEdit({row,action:"verbal"});}}>Verbal opt-in</button>}
+                {!row.betaComplete && <button className="rounded-lg bg-indigo-50 px-3 py-2 font-semibold text-indigo-800" onClick={()=>{setNotice("");setEdit({row,action:"verbal"});}}>Verbal opt-in</button>}
                 <button className="rounded-lg bg-rose-50 px-3 py-2 font-semibold text-rose-800" onClick={()=>{setNotice("");setEdit({row,action:"stop"});}}>Opt out</button>
               </div>}
             </td>
@@ -96,6 +96,7 @@ function ConsentForm({row,action,cancel,saved}:{row:Row;action:"verbal"|"stop";c
       <fieldset disabled={busy} className="space-y-4 text-sm">
         <h3 className="text-xl font-bold">{verbal?"Record verbal opt-in":"Opt out of all texts"}</h3>
         <p className="font-semibold">{row.name} · {row.role} · {row.phone}</p>
+        {row.role.includes("&") && <p className="font-semibold text-indigo-800">Applies to both rider and driver applications.</p>}
         {verbal ? <div className="space-y-2 rounded-xl bg-indigo-50 p-4"><strong>Read aloud · Beta updates only</strong><p>{verbalScript}</p></div> :
           <p className="rounded-xl bg-rose-50 p-4">This blocks future beta and promotional texts from Mission Control for every contact using this number. Staff cannot undo this with a verbal opt-in.</p>}
         <label className="block">Request method
