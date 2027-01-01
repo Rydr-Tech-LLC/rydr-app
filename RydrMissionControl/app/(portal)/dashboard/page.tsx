@@ -1,3 +1,4 @@
+import {currentWorkspace} from "@/lib/workspace";
 import {WorkspaceLink as Link} from "@/components/WorkspaceContext";
 import { getWorkspaceDb } from "@/lib/firebaseAdmin";
 import StatCard from "@/components/StatCard";
@@ -16,7 +17,9 @@ async function count(collection: string, filter?: (q: any) => any) {
 }
 
 export default async function DashboardPage() {
+  const live=await currentWorkspace()==="live-beta";
   const [
+    visits,
     pendingDriverReviews,
     needsAttention,
     approvedDrivers,
@@ -25,6 +28,7 @@ export default async function DashboardPage() {
     betaDrivers,
     driversOnline,
   ] = await Promise.all([
+    live ? count("landingVisits",q=>q.where("first",">=",new Date(Date.now()-86400000))) : null,
     count("drivers", (q) => q.where("driverApprovalStatus", "==", "pending")),
     count("drivers", (q) =>
       q.where("driverApprovalStatus", "==", "needs_attention"),
@@ -80,6 +84,9 @@ export default async function DashboardPage() {
         </div>
       </section>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {live && <Link href="/conversions?days=1" className="transition hover:-translate-y-0.5">
+          <StatCard label="Website visits · 24 hours" value={visits ?? 0} tone="good"/>
+        </Link>}
         <Link href="/drivers" className="transition hover:-translate-y-0.5">
           <StatCard
             label="Pending Driver Reviews"

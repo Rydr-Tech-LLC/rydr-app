@@ -2,18 +2,23 @@
 import { useWorkspace, useWorkspaceRouter as useRouter } from "@/components/WorkspaceContext";
 import { useState } from "react";
 
-export default function WaitlistActions({ id, status, canManageStatus, canResendDiscord }: {
+export default function WaitlistActions({ id, applicant, revision, status, canManageStatus, canResendDiscord }: {
   id: string;
+  applicant: string;
+  revision: number;
   status: string;
   canManageStatus: boolean;
   canResendDiscord: boolean;
 }) {
   const router = useRouter();
   const workspace = useWorkspace();
-  const [busy, setBusy] = useState<"approved" | "rejected" | "pending" | "resend-discord" | null>(null);
+  const [busy, setBusy] = useState<"approved" | "rejected" | "pending" | "resend-discord" | "delete" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   async function decide(decision: Exclude<typeof busy, null>) {
+    if (decision === "delete" && !window.confirm(
+      `Permanently delete the rejected waitlist application for ${applicant} from ${workspace === "live-beta" ? "Live Beta" : "Test"}? This cannot be undone. Their app account and other applications will stay intact.`
+    )) return;
     const reason =
       decision === "rejected"
         ? window.prompt("Why is this beta request being rejected? This stays internal.")
@@ -26,9 +31,9 @@ export default function WaitlistActions({ id, status, canManageStatus, canResend
 
     try {
       const response = await fetch(`/api/waitlist/${id}/decision`, {
-        method: "POST",
+        method: decision === "delete" ? "DELETE" : "POST",
         headers: { "Content-Type": "application/json", "x-rydr-workspace": workspace },
-        body: JSON.stringify(decision === "resend-discord" ? { action: decision } : { decision, reason })
+        body: JSON.stringify(decision === "delete" ? { revision } : decision === "resend-discord" ? { action: decision } : { decision, reason })
       });
       const payload = (await response.json().catch(() => null)) as { error?: string; emailStatus?: string } | null;
 
@@ -37,7 +42,7 @@ export default function WaitlistActions({ id, status, canManageStatus, canResend
       }
 
       const emailNote = decision === "approved" ? ` Approval email: ${payload?.emailStatus ?? "not_sent"}.` : "";
-      setMessage(decision === "resend-discord" ? "Discord connection link sent." : `Updated to ${decision}.${emailNote}`);
+      setMessage(decision === "delete" ? "Application deleted." : decision === "resend-discord" ? "Discord connection link sent." : `Updated to ${decision}.${emailNote}`);
       router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to update waitlist request.");
@@ -77,11 +82,11 @@ export default function WaitlistActions({ id, status, canManageStatus, canResend
             </button>
             <button
               type="button"
-              disabled={busy !== null || status === "rejected"}
-              onClick={() => decide("rejected")}
+              disabled={busy !== null}
+              onClick={() => decide(status === "rejected" ? "delete" : "rejected")}
               className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Reject
+              {status === "rejected" ? (busy === "delete" ? "Deleting…" : "Delete") : "Reject"}
             </button>
           </>
         )}

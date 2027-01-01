@@ -27,7 +27,7 @@ export function proxy(request: NextRequest) {
     if (meta) workspace = meta[1]; // OAuth callbacks/webhooks have no workspace referer.
     if (
       !workspace &&
-      pathname === "/api/waitlist" &&
+      (pathname === "/api/waitlist" || pathname === "/api/waitlist/events") &&
       ["POST", "OPTIONS"].includes(request.method)
     )
       workspace = "live-beta";

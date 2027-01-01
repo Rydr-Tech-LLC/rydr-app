@@ -206,3 +206,41 @@ function normalizeE164Phone(value: unknown): string {
   if (digits.length === 10) return `+1${digits}`;
   return value.startsWith("+") && digits.length >= 10 ? `+${digits}` : "";
 }
+
+export async function DELETE(request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const session = await getMissionControlSession();
+  if (session?.role !== "admin") {
+    return NextResponse.json({ error: "Admin access required." }, { status: session ? 403 : 401 });
+  }
+  const { id } = await props.params;
+  const body = await request.json().catch(() => null);
+  if (!id || id.includes("/") || request.headers.get("x-rydr-workspace") !== await currentWorkspace() ||
+      !request.headers.get("content-type")?.startsWith("application/json") || !Number.isSafeInteger(body?.revision)) {
+    return NextResponse.json({ error: "Invalid deletion request." }, { status: 400 });
+  }
+
+  const db = await getWorkspaceDb();
+  const application = db.collection("betaWaitlist").doc(id);
+  const audit = db.collection("audits").doc();
+  const outcome = await db.runTransaction(async tx => {
+    const snapshot = await tx.get(application);
+    if (!snapshot.exists) return "missing";
+    const entry = snapshot.data()!;
+    if (entry.status !== "rejected" || snapshot.updateTime?.toMillis() !== body.revision) return "changed";
+    const phone = normalizeE164Phone(entry.phoneNumber);
+    if (phone && (entry.role === "rider" || entry.role === "driver")) {
+      const ref = db.collection("betaInvites").doc(entry.role).collection("phones").doc(phone);
+      const invite = (await tx.get(ref)).data();
+      if (invite?.waitlistId === id && invite.status === "rejected") tx.delete(ref);
+    }
+    tx.delete(application);
+    tx.create(audit, {
+      adminUid: session.uid, action: "Delete rejected waitlist application",
+      targetType: "betaWaitlist", targetId: id, createdAt: FieldValue.serverTimestamp()
+    });
+    return "deleted";
+  });
+  if (outcome === "missing") return NextResponse.json({ error: "Application no longer exists." }, { status: 404 });
+  if (outcome === "changed") return NextResponse.json({ error: "Application changed or is no longer rejected. Refresh the waitlist." }, { status: 409 });
+  return NextResponse.json({ deleted: true });
+}

@@ -26,9 +26,10 @@ const db = {
   runTransaction: async (apply) => apply({
     get: async ({ path }) => {
       const data = records[workspace].get(path);
-      return { exists: Boolean(data), data: () => data };
+      return { exists: Boolean(data), data: () => data, updateTime: {toMillis:()=>42} };
     },
     set: ({ path }, update) => write(path, update),
+    delete: ({ path }) => records[workspace].delete(path),
     create: ({ path }, update) => write(path, update),
   }),
 };
@@ -58,7 +59,7 @@ Module._load = function (id, parent, ...args) {
   return load.call(this, id, parent, ...args);
 };
 const { proxy } = require('../proxy.ts');
-const { POST } = require('../app/api/waitlist/[id]/decision/route.ts');
+const { POST, DELETE } = require('../app/api/waitlist/[id]/decision/route.ts');
 Module._load = load;
 
 function seed(role, status) {
@@ -154,4 +155,36 @@ test('marketing navigation includes campaigns and promotion editing without open
     assert.equal(access.canAccessMissionControlPath('marketing',path),true);
   for (const path of ['/promotions-other','/notifications-private','/drivers','/payments','/dashboard'])
     assert.equal(access.canAccessMissionControlPath('marketing',path),false);
+});
+
+async function removeRejected(revision=42) {
+  workspace='live-beta';
+  return DELETE(new NextRequest('https://mc.example/api/waitlist/rider/decision',{
+    method:'DELETE', headers:{'x-rydr-workspace':workspace,'content-type':'application/json'},
+    body:JSON.stringify({revision})
+  }),{params:Promise.resolve({id:'rider'})});
+}
+test('only admins can delete a current rejected application',async()=>{
+  for(const [role,status,revision,code] of [[null,'rejected',42,401],['marketing','rejected',42,403],
+    ['admin','approved',42,409],['admin','pending',42,409],['admin','rejected',41,409]]){
+    seed(role,status);
+    assert.equal((await removeRejected(revision)).status,code);
+    assert(records['live-beta'].has('betaWaitlist/rider'));
+  }
+});
+test('delete removes only the matched rejected invite and application in the selected workspace',async()=>{
+  for(const [waitlistId,status,keep] of [['rider','rejected',false],['other','rejected',true],['rider','approved',true]]){
+    seed('admin','rejected');
+    const live=records['live-beta'], path='betaInvites/rider/phones/+14045550100';
+    live.set(path,{waitlistId,status});
+    live.set('betaWaitlist/driver',{...applicant,role:'driver',status:'approved'});
+    assert.equal((await removeRejected()).status,200);
+    assert.equal(live.has(path),keep);
+    assert(!live.has('betaWaitlist/rider'));
+    assert(live.has('betaWaitlist/driver'));
+    assert(records.test.has('betaWaitlist/rider'));
+    assert([...live.entries()].some(([key,row])=>key.startsWith('audits/')&&row.targetId==='rider'));
+    assert.equal((await removeRejected()).status,404);
+    assert.equal(deliveries.length,0);
+  }
 });

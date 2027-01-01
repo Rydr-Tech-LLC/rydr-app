@@ -47,6 +47,7 @@ const NAV_ICONS = [
   Users,
   Gift,
   Bell,
+  ChartNoAxesCombined,
   GraduationCap,
   Flag,
   ChartNoAxesCombined,
@@ -67,6 +68,7 @@ const NAV_ITEMS = [
   { href: "/riders", label: "Riders" },
   { href: "/promotions", label: "Promotions" },
   { href: "/notifications", label: "Notifications" },
+  { href: "/conversions", label: "Conversions" },
   { href: "/campus-growth", label: "Campus Growth" },
   { href: "/rides", label: "Rides" },
   { href: "/disputes", label: "Disputes" },
@@ -175,8 +177,8 @@ export default function Sidebar({
           return (
             <div key={item.href}>
               <Link
-                href={item.href === "/notifications" ? "/workspaces/live-beta/notifications" : item.href}
-                onClick={item.href === "/notifications" && workspace !== "live-beta" ? event => { event.preventDefault(); window.location.assign("/workspaces/live-beta/notifications"); } : undefined}
+                href={["/notifications","/conversions"].includes(item.href) ? `/workspaces/live-beta${item.href}` : item.href}
+                onClick={["/notifications","/conversions"].includes(item.href) && workspace !== "live-beta" ? event => { event.preventDefault(); window.location.assign(`/workspaces/live-beta${item.href}`); } : undefined}
                 aria-current={active ? "page" : undefined}
                 className={`mc-nav-link flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition ${
                   active

@@ -37,7 +37,7 @@ export default async function WaitlistPage() {
   const discordEnabled = (await currentWorkspace()) === "live-beta" && Boolean(discordVerificationUrl());
   const snap = await (await getWorkspaceDb()).collection("betaWaitlist").limit(500).get();
   const entries = snap.docs
-    .map((doc) => ({ ...(doc.data() as Omit<WaitlistRecord, "id">), id: doc.id }))
+    .map((doc) => ({ ...(doc.data() as Omit<WaitlistRecord, "id">), id: doc.id, revision: doc.updateTime.toMillis() }))
     .sort((a, b) => {
       const statusScore = scoreStatus(a.status) - scoreStatus(b.status);
       if (statusScore !== 0) return statusScore;
@@ -110,7 +110,7 @@ export default async function WaitlistPage() {
                       </p>
                     )}
                   </div>
-                  <WaitlistActions id={entry.id} status={status} canManageStatus={canManageStatus} canResendDiscord={showDiscord && !discordAssigned} />
+                  <WaitlistActions applicant={displayName(entry) + " (" + (entry.role ?? "unknown role") + ")"} revision={entry.revision} id={entry.id} status={status} canManageStatus={canManageStatus} canResendDiscord={showDiscord && !discordAssigned} />
                 </div>
               );
             })}

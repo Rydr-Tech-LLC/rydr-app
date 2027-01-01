@@ -1,3 +1,5 @@
+import {recordVisit} from "@/lib/recordVisit";
+import { visitKey } from "@/lib/conversions";
 import { NextRequest, NextResponse } from "next/server";
 import { consentVersion, promoConsentVersion, usNumber } from "@/lib/sms";
 import { FieldValue } from "firebase-admin/firestore";
@@ -15,6 +17,8 @@ interface WaitlistRequestBody {
   promoSmsConsent?: unknown;
   role?: unknown;
   source?: unknown;
+  visitId?: unknown;
+  channel?: unknown;
 }
 
 const DEFAULT_ALLOWED_ORIGINS = [
@@ -104,8 +108,22 @@ export async function POST(request: NextRequest) {
       transaction.set(doc.ref, payload, { merge: true });
       return true;
     });
-    if (!shouldSendConfirmation) return json(request, { ok: true, applicationId, status: "pending", created }, 200);
+    if (!shouldSendConfirmation) {
+      await recordSubmission();
+      return json(request, { ok: true, applicationId, status: "pending", created }, 200);
+    }
   }
+
+  async function recordSubmission() {
+    const visit=visitKey(body?.visitId,body?.channel);
+    if(!visit || !["home","driver","rider","cashrydr-hub"].some(page=>source==="rydr-go.com/"+page))return;
+    const stamp=FieldValue.serverTimestamp();
+    await recordVisit(db,visit,{
+      submitted:stamp,
+      ...(created ? {[waitlistRole==="rider"?"newRider":"newDriver"]:stamp}:{})
+    }).catch(()=>console.warn("Waitlist analytics unavailable"));
+  }
+  await recordSubmission();
 
   const emailResult = await notificationService.sendWaitlistConfirmation({
     to: email,

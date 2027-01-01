@@ -115,6 +115,10 @@ forms.forEach((form) => {
     if (submit) submit.disabled = true;
 
     try {
+      if (location.protocol === "file:" || document.body.hasAttribute("data-preview")) {
+        if (note) note.textContent = "Preview only. No application was sent.";
+        return;
+      }
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -203,3 +207,44 @@ if ("IntersectionObserver" in window) {
   counters.forEach(runCounter);
   if (legalSections[0]?.id) setActiveLegalLink(legalSections[0].id);
 }
+
+(() => {
+  const form = document.querySelector("[data-waitlist-form]");
+  const endpoint = document.body.dataset.waitlistEndpoint || "https://rydr-app-missioncontrol.vercel.app/api/waitlist";
+  const live = ["rydr-go.com","www.rydr-go.com"].includes(location.hostname);
+  let visit;
+  const source = (new URLSearchParams(location.search).get("utm_source") || document.referrer).toLowerCase();
+  const channel = /instagram|^ig$/.test(source) ? "instagram" : /facebook|^fb$/.test(source) ? "facebook" :
+    /fbclid=/.test(location.search) ? "meta" : source ? "other" : "direct";
+  function track(event) {
+    if (!live || !window.crypto?.randomUUID) return;
+    try {
+      if (!visit) visit = JSON.parse(sessionStorage.getItem("rydr-visit"));
+    } catch {}
+    if (!visit || Date.now()-visit.last>1800000) visit={id:crypto.randomUUID(),channel,events:[]};
+    const repeat = event !== "view" && visit.events.includes(event);
+    if (!repeat && event !== "view") visit.events.push(event);
+    visit.last=Date.now();
+    try { sessionStorage.setItem("rydr-visit",JSON.stringify(visit)); } catch {}
+    if (repeat) return;
+    fetch(endpoint+"/events",{
+      method:"POST",headers:{"Content-Type":"application/json"},keepalive:true,referrerPolicy:"no-referrer",
+      body:JSON.stringify({visitId:visit.id,channel:visit.channel,event})
+    }).catch(()=>{});
+  }
+  track("view");
+  if (!form) return;
+  document.querySelectorAll('a[href="#waitlist"],a[href="#driver-signup"],a[href="#cash-access"]').forEach(link=>link.addEventListener("click",()=>{
+    const role=link.dataset.join || form.querySelector('input[type="hidden"][name="role"]')?.value;
+    if(role) form.elements.role.value=role;
+    track(role || "join");
+  }));
+  form.addEventListener("input",()=>track("start"));
+  form.addEventListener("formdata",e=>{
+    track("start");
+    if(visit) {
+      e.formData.set("visitId",visit.id);
+      e.formData.set("channel",visit.channel);
+    }
+  });
+})();

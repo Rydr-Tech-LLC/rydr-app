@@ -10,7 +10,7 @@ export function homeForRole(role: MissionControlRole) {
 export function canAccessMissionControlPath(role: MissionControlRole, pathname: string) {
   if (role === "admin") return true;
   if (role !== "marketing") return false;
-  if (pathname === "/notifications" || pathname === "/promotions" || pathname.startsWith("/promotions/")) return true;
+  if (pathname === "/conversions" || pathname === "/notifications" || pathname === "/promotions" || pathname.startsWith("/promotions/")) return true;
   return pathname === "/settings" || pathname === "/waitlist" || pathname === "/campus-growth" || pathname.startsWith("/campus-growth/");
 }
 

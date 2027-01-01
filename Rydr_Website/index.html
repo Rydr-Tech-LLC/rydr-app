@@ -12,10 +12,12 @@
     <meta property="og:description" content="Compare drivers, plan a ride, and get upfront pricing during the Atlanta beta." />
     <meta property="og:type" content="website" />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="launch.css" />
   </head>
   <body data-waitlist-endpoint="https://rydr-app-missioncontrol.vercel.app/api/waitlist">
     <header class="site-header" data-header>
       <a class="brand" href="/" aria-label="Rydr home"><span class="brand-mark">R</span><span class="brand-word">Rydr</span></a>
+      <a class="mobile-join" href="#waitlist">Join beta</a>
       <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" data-nav-toggle><span></span><span></span><span></span></button>
       <nav class="site-nav" data-nav>
         <a href="/rider/">Rider</a>
@@ -28,40 +30,66 @@
     </header>
 
     <main>
-      <section class="hero">
-        <div class="hero-scene" aria-hidden="true">
-          <div class="route-lines"><span></span><span></span><span></span></div>
-          <div class="skyline"></div>
-        </div>
-        <div class="phone-theater" data-parallax aria-hidden="true">
-          <div class="phone-frame secondary"><img src="assets/generated/driver-dashboard-online.png" alt="" /></div>
-          <div class="phone-frame primary"><img src="assets/generated/rider-welcome.png" alt="" /></div>
-          <div class="phone-frame tertiary"><img src="assets/generated/marketing/home-incoming-request.png" alt="" /></div>
-          <div class="floating-card card-a"><strong>Transparent rides</strong><span>Compare drivers and see your price before requesting.</span></div>
-          <div class="floating-card card-b"><strong>Driver empowerment</strong><span>Set rates, review ride offers, and track earnings.</span></div>
-        </div>
-        <div class="hero-inner">
-          <div class="hero-copy reveal">
-            <p class="eyebrow">Atlanta rideshare beta</p>
-            <h1 class="home-headline"><span>Ride Different.</span> <span>Drive Different.</span></h1>
-            <p class="lead">
-              Compare available drivers and see an upfront estimate before you request a ride.
-              With Rydr Driver, set your rates, review incoming offers, and track what you earn.
-            </p>
-            <div class="hero-actions">
-              <a class="btn btn-primary" href="#waitlist">Join the waitlist</a>
-              <a class="btn btn-secondary" href="#platform">Explore Rydr</a>
+      <section class="launch">
+        <div class="launch-inner">
+          <div class="pitch">
+            <div class="kicker">Atlanta, GA &nbsp; / &nbsp; Live Beta</div>
+            <h1>Atlanta, your<br>new ride arrives<br><em>January 11.</em></h1>
+            <p>Choose your driver and see your price upfront. Driving with Rydr? Set your own rates and choose your rides.</p>
+            <div class="join-actions">
+              <a href="#waitlist" data-join="rider">Join as a Rider <span>↗</span></a>
+              <a href="#waitlist" data-join="driver">Join as a Driver <span>↗</span></a>
             </div>
-            <div class="proof-strip">
-              <span>Rider choice</span>
-              <span>Driver-set rates</span>
-              <span>Schedule ahead</span>
-              <span>CashRydr Hub</span>
+            <div class="launch-time">
+              <div class="clock" role="timer"></div>
+              <small>Beta opens Jan 11, 2027<br>9 AM Eastern</small>
             </div>
+          </div>
+          <div class="devices" aria-hidden="true">
+            <svg viewBox="0 0 700 600" fill="none"><path d="M-25 430H60Q90 430 110 410L424 96Q445 75 475 75H582Q620 75 620 113V443Q620 480 580 480H337Q300 480 300 520V603" stroke="#ff5266" stroke-width="4"/><circle cx="582" cy="75" r="13" fill="#ff394f" stroke="white" stroke-width="5"/></svg>
+            <img src="assets/launch/driver-dashboard-online.webp" alt="">
+            <img src="assets/launch/rider-welcome.webp" alt="" fetchpriority="high">
+            <img src="assets/launch/home-incoming-request.webp" alt="">
           </div>
         </div>
       </section>
 
+      <section class="waitlist-section" id="waitlist">
+        <div class="waitlist-inner">
+          <div class="waitlist-copy">
+            <p class="eyebrow">Atlanta · Live Beta</p>
+            <h2>Get on the list.</h2>
+            <p>
+              Use the phone number you’ll sign in with. If approved, you’ll get an email
+              with instructions to install your app through TestFlight.
+            </p>
+          </div>
+          <form class="waitlist-form" data-waitlist-form>
+            <fieldset>
+              <legend>I want to join as</legend>
+              <label><input type="radio" name="role" value="rider" checked /> Rider</label>
+              <label><input type="radio" name="role" value="driver" /> Driver</label>
+            </fieldset>
+            <div class="form-grid">
+              <label>First name<input name="firstName" autocomplete="given-name" required /></label>
+              <label>Last name<input name="lastName" autocomplete="family-name" required /></label>
+              <label>Email<input name="email" type="email" autocomplete="email" required /></label>
+              <label>Phone<input name="phoneNumber" type="tel" autocomplete="tel" required /></label>
+            </div>
+            <details class="text-options"><summary>Get text updates (optional)</summary>
+            <label class="sms-consent"><input type="checkbox" name="smsConsent" value="beta-sms-v1" />
+              <span><strong>Optional · Beta updates</strong><br>I agree to receive automated Rydr texts about beta approval, launch announcements and reminders. Consent is not required to join or purchase. Frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. <a href="/terms/">Terms</a> · <a href="/privacy/">Privacy</a></span>
+            </label>
+            <label class="sms-consent"><input type="checkbox" name="promoSmsConsent" value="promo-sms-v1" />
+              <span><strong>Optional · Offers and rewards</strong><br>I agree to receive recurring automated marketing texts from Rydr about discounts, RydrBank rewards and promotions. Consent is not required to join or purchase. Frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. <a href="/terms/">Terms</a> · <a href="/privacy/">Privacy</a></span>
+            </label>
+            </details>
+            <input type="hidden" name="source" value="rydr-go.com/home" />
+            <button class="btn btn-primary" type="submit">Join the waitlist</button>
+            <p class="form-note" data-form-note aria-live="polite"></p>
+          </form>
+        </div>
+      </section>
       <section class="section-band" id="platform">
         <div class="section-heading reveal">
           <h2>Know more before the ride.</h2>
@@ -88,9 +116,9 @@
             <a class="btn btn-secondary" href="/rider/#how-to-ride">See how booking works</a>
           </div>
           <div class="screen-gallery reveal">
-            <figure><img src="assets/generated/marketing/home-driver-card.png" alt="Illustration of a Rydr driver card" /><figcaption>Compare drivers</figcaption></figure>
-            <figure><img src="assets/generated/marketing/home-incoming-request.png" alt="Illustration of a Rydr Driver ride offer" /><figcaption>Review an offer</figcaption></figure>
-            <figure><img src="assets/generated/marketing/home-route-preview.png" alt="Illustration of a trip route in Rydr Rider" /><figcaption>Preview a route</figcaption></figure>
+            <figure><img loading="lazy" src="assets/launch/home-driver-card.webp" alt="Illustration of a Rydr driver card" /><figcaption>Compare drivers</figcaption></figure>
+            <figure><img loading="lazy" src="assets/launch/home-incoming-request.webp" alt="Illustration of a Rydr Driver ride offer" /><figcaption>Review an offer</figcaption></figure>
+            <figure><img loading="lazy" src="assets/launch/home-route-preview.webp" alt="Illustration of a trip route in Rydr Rider" /><figcaption>Preview a route</figcaption></figure>
           </div>
         </div>
       </section>
@@ -102,60 +130,27 @@
         </div>
         <div class="feature-grid">
           <a class="path-card reveal" href="/rider/">
-            <div class="path-phone path-phone-rider"><img src="assets/generated/rider-nearby-drivers.png" alt="Rydr Rider nearby drivers screen" /></div>
+            <div class="path-phone path-phone-rider"><img loading="lazy" src="assets/launch/rider-nearby-drivers.webp" alt="Rydr Rider nearby drivers screen" /></div>
             <div class="feature-card"><h3>Rider</h3><p>Compare drivers, book on demand or schedule ahead, and track rewards in RydrBank.</p></div>
           </a>
           <a class="path-card reveal" href="/driver/">
-            <div class="path-phone path-phone-driver"><img src="assets/generated/driver-wallet-payouts.png" alt="Rydr Driver wallet and payouts screen" /></div>
+            <div class="path-phone path-phone-driver"><img loading="lazy" src="assets/launch/driver-wallet-payouts.webp" alt="Rydr Driver wallet and payouts screen" /></div>
             <div class="feature-card"><h3>Driver</h3><p>Set rates, track document approvals, and manage earnings and payouts.</p></div>
           </a>
           <a class="path-card reveal" href="/cashrydr-hub/">
-            <div class="path-phone path-phone-cash"><img src="assets/generated/marketing/cashrydr-driver-opportunities.png" alt="CashRydr Hub ride opportunities" /></div>
+            <div class="path-phone path-phone-cash"><img loading="lazy" src="assets/launch/cashrydr-driver-opportunities.webp" alt="CashRydr Hub ride opportunities" /></div>
             <div class="feature-card"><h3>CashRydr Hub</h3><p>Post a trip ahead of time, suggest an offer, and arrange the details with a driver.</p></div>
           </a>
         </div>
       </section>
 
-      <section class="waitlist-section" id="waitlist">
-        <div class="waitlist-inner">
-          <div class="waitlist-copy reveal">
-            <p class="eyebrow">Controlled beta</p>
-            <h2>Join the Atlanta waitlist.</h2>
-            <p>
-              Choose Rider or Driver and join the waitlist. If approved for the beta, you’ll get an email
-              with instructions to install your app through TestFlight.
-            </p>
-          </div>
-          <form class="waitlist-form reveal" data-waitlist-form>
-            <div class="form-grid">
-              <label>First name<input name="firstName" autocomplete="given-name" required /></label>
-              <label>Last name<input name="lastName" autocomplete="family-name" required /></label>
-              <label>Email<input name="email" type="email" autocomplete="email" required /></label>
-              <label>Phone<input name="phoneNumber" type="tel" autocomplete="tel" required /></label>
-            </div>
-            <fieldset>
-              <legend>I want to join as</legend>
-              <label><input type="radio" name="role" value="rider" checked /> Rider</label>
-              <label><input type="radio" name="role" value="driver" /> Driver</label>
-            </fieldset>
-            <label class="sms-consent"><input type="checkbox" name="smsConsent" value="beta-sms-v1" />
-              <span>I agree to receive automated Rydr texts about beta approval, launch announcements and reminders. Optional. Consent is not required to join or purchase. Frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. <a href="/terms/">Terms</a> · <a href="/privacy/">Privacy</a></span>
-            </label>
-            <label class="sms-consent"><input type="checkbox" name="promoSmsConsent" value="promo-sms-v1" />
-              <span>I agree to receive recurring automated marketing texts from Rydr about discounts, RydrBank rewards and promotions. Optional. Consent is not required to join or purchase. Frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. <a href="/terms/">Terms</a> · <a href="/privacy/">Privacy</a></span>
-            </label>
-            <input type="hidden" name="source" value="rydr-go.com/home" />
-            <button class="btn btn-primary" type="submit">Join waitlist</button>
-            <p class="form-note" data-form-note aria-live="polite"></p>
-          </form>
-        </div>
-      </section>
     </main>
 
     <footer class="site-footer">
       <div><strong>Rydr</strong><span>Ride Different. Drive Different.</span></div>
       <nav><a href="/rider/">Rider</a><a href="/driver/">Driver</a><a href="/cashrydr-hub/">CashRydr Hub</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav>
     </footer>
+    <script src="launch.js"></script>
     <script src="script.js"></script>
   </body>
 </html>
