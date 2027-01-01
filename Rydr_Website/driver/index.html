@@ -9,6 +9,7 @@
       content="Drive with Rydr in Atlanta. Set your rates, review estimated earnings before accepting, and manage documents and payouts in the Driver app."
     />
     <link rel="stylesheet" href="../styles.css" />
+    <link rel="stylesheet" href="rates.css" />
   </head>
   <body class="driver-product-page" data-waitlist-endpoint="https://rydr-app-missioncontrol.vercel.app/api/waitlist">
     <header class="site-header" data-header>
@@ -63,23 +64,45 @@
         </div>
       </section>
 
-      <section class="rider-story-section driver-story-section rate-card-section" id="rate-card">
-        <div class="rider-story-copy reveal">
-          <p class="eyebrow">Rate Card</p>
-          <h2>Set Rates That Work for You.</h2>
-          <p>
-            Set a minimum fare, a per-mile rate, and a per-minute rate for each ride type you qualify for.
-            Edit your Rate Card while offline. You can use Rydr’s suggested rates or enter your own.
-          </p>
+      <section id="rate-card" aria-labelledby="rate-title">
+        <div class="rate-copy">
+          <div class="rate-kicker"><span aria-hidden="true">R</span> Driver Rate Card</div>
+          <h2 id="rate-title">Set your own rates.</h2>
+          <p>Choose a minimum fare and what you charge per mile and per minute. Start with Rydr’s suggestions or set your own for each ride type you qualify for.</p>
+          <div class="rate-demo" hidden>
+            <div class="rate-demo-head"><strong>Try the rates below</strong><button type="button" data-reset>↻ Reset</button></div>
+              <div class="rate-row">
+                <span>Minimum fare</span>
+                <button type="button" aria-label="Decrease minimum fare" data-step="-5">−</button>
+                <strong>$11.00</strong>
+                <button type="button" aria-label="Increase minimum fare" data-step="5">+</button>
+              </div>
+              <div class="rate-row">
+                <span>Per mile</span>
+                <button type="button" aria-label="Decrease per mile" data-step="-5">−</button>
+                <strong>$1.00</strong>
+                <button type="button" aria-label="Increase per mile" data-step="5">+</button>
+              </div>
+              <div class="rate-row">
+                <span>Per minute</span>
+                <button type="button" aria-label="Decrease per minute" data-step="-5">−</button>
+                <strong>$0.28</strong>
+                <button type="button" aria-label="Increase per minute" data-step="5">+</button>
+              </div>
+              <div class="rate-trips" aria-label="Example trips" role="group">
+                <button type="button" aria-pressed="true" data-miles="8" data-minutes="20">8 mi · 20 min</button>
+                <button type="button" aria-pressed="false" data-miles="1" data-minutes="5">1 mi · 5 min</button>
+              </div>
+              <div class="rate-total"><div>Example fare subtotal<small>Before fees, tips or adjustments</small></div><output aria-live="polite">$13.60</output></div>
+          </div>
+          <p class="rate-note">In the Driver app, edit and save your Rate Card while offline.</p>
         </div>
-        <div class="feature-card product-detail-card reveal">
-          <h3>Set your rates before going online</h3>
-          <ol>
-            <li>Open Rate Card while offline.</li>
-            <li>Select a ride type you qualify for.</li>
-            <li>Review the suggested rates or set your own, then save.</li>
-          </ol>
-        </div>
+        <figure class="rate-art">
+          <div class="rate-phone">
+            <img src="../assets/launch/driver-rates.webp" loading="lazy" alt="Current Rates in the Driver app, with suggested rates and custom pricing controls."/>
+          </div>
+          <figcaption>Rydr Driver · Example rates</figcaption>
+        </figure>
       </section>
 
       <section class="rider-story-section driver-story-section choice-section" id="driver-dashboard">
@@ -214,6 +237,7 @@
       <div><strong>Rydr</strong><span>Drive Different.</span></div>
       <nav><a href="/rider/">Rider</a><a href="/driver/">Driver</a><a href="/cashrydr-hub/">CashRydr Hub</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav>
     </footer>
+    <script src="rates.js"></script>
     <script src="../script.js"></script>
   </body>
 </html>
