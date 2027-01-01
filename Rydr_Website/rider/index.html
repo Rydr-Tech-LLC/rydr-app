@@ -9,6 +9,7 @@
       content="Join the Atlanta rider beta. Compare drivers, see your fare before requesting, schedule rides, and earn rewards with RydrBank."
     />
     <link rel="stylesheet" href="../styles.css" />
+    <link rel="stylesheet" href="rewards.css" />
   </head>
   <body class="rider-product-page" data-waitlist-endpoint="https://rydr-app-missioncontrol.vercel.app/api/waitlist">
     <header class="site-header" data-header>
@@ -34,7 +35,7 @@
             <h1>Ride Different.</h1>
             <p class="lead">
               Compare available drivers, vehicles, and pickup estimates across Atlanta. Review the fare before you request,
-              ride now or schedule for later, and earn rewards through RydrBank.
+              ride now or schedule for later, and <a class="bank-link" href="#rydrbank">earn free rides with RydrBank</a>.
             </p>
             <div class="hero-actions">
               <a class="btn btn-primary" href="#waitlist">Join the Beta</a>
@@ -53,7 +54,7 @@
           <h2>Explore the Rider app.</h2>
         </div>
         <div class="rider-pillar-strip">
-          <a href="#rydrbank" class="reveal"><strong>RydrBank</strong><span>Track rewards and find offers</span></a>
+          <a href="#rydrbank" class="reveal"><strong>RydrBank</strong><span>Earn a free ride after 10 eligible rides</span></a>
           <a href="#driver-choice" class="reveal"><strong>Driver choice</strong><span>Compare drivers and pickup estimates</span></a>
           <a href="#ride-types" class="reveal"><strong>Ride types</strong><span>Find the right vehicle for your trip</span></a>
         </div>
@@ -79,23 +80,28 @@
         </div>
       </section>
 
-      <section class="rider-story-section riderbank-section" id="rydrbank">
-        <div class="rider-story-copy reveal">
-          <p class="eyebrow">RydrBank</p>
-          <h2>See what you’ve earned.</h2>
-          <p>
-            Complete 10 eligible rides of at least 5 miles in the same reward group to earn a matching
-            RydrBank code. A reward can cover up to 15 miles. Check eligible offers and apply promo codes
-            before requesting a ride. Rydr funds rider discounts so your driver’s pay stays the same.
-          </p>
-        </div>
-        <div class="feature-card product-detail-card reveal">
-          <h3>What you’ll find in RydrBank</h3>
-          <ul>
-            <li>Progress toward your next reward, grouped by ride type</li>
-            <li>Banked rides and eligible redemption options</li>
-            <li>Promotions and promo codes</li>
-          </ul>
+      <section id="rydrbank" aria-labelledby="bank-title">
+        <div class="bank-layout">
+          <div class="bank-copy">
+            <div class="bank-label"><span aria-hidden="true">R</span> RydrBank</div>
+            <h2 id="bank-title">Take 10 rides.<br><em>Earn a free ride.</em></h2>
+            <p>Complete 10 eligible rides of at least 5 miles each in the same reward group. Use your RydrBank code for a matching ride of up to 15 miles.</p>
+            <div class="bank-demo">
+              <div><strong>Rydr Go + Rydr Eco</strong><span>Example · <b>10</b>/10 rides</span></div>
+              <div class="bank-steps" aria-hidden="true"></div>
+              <button type="button" hidden>↻ Replay reward</button>
+            </div>
+            <a class="bank-join" href="#waitlist">Join the Rider Beta <span aria-hidden="true">→</span></a>
+            <small>Rydr covers the reward. Your driver’s pay stays the same.</small>
+          </div>
+          <div class="bank-art">
+            <div class="bank-device">
+              <img src="../assets/launch/rider-bank.webp" width="760" height="1508" loading="lazy" alt="RydrBank in the Rider app showing one banked free ride and a matching code." />
+            </div>
+            <div class="bank-ticket" aria-hidden="true">
+              <span>✓</span><div><strong>Free ride unlocked</strong><small>Up to 15 miles</small></div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -186,6 +192,7 @@
       <div><strong>Rydr</strong><span>Ride Different.</span></div>
       <nav><a href="/rider/">Rider</a><a href="/driver/">Driver</a><a href="/cashrydr-hub/">CashRydr Hub</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav>
     </footer>
+    <script src="rewards.js"></script>
     <script src="../script.js"></script>
   </body>
 </html>

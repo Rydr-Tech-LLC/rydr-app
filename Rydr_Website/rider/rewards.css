@@ -1,0 +1,57 @@
+.bank-link {color:#ce1236;text-decoration:underline;text-underline-offset:4px}
+#rydrbank {
+  scroll-margin-top:72px;
+  color:white;
+  background:radial-gradient(ellipse 46% 80% at 77% 50%,#be204c,#64152f 42%,transparent 86%),linear-gradient(115deg,#0b0f20,#200f22 72%,#360c23);
+  overflow:hidden;
+  padding:clamp(56px,6vw,98px) 6%;
+}
+.bank-layout {display:grid;max-width:1180px;margin:auto;grid-template-columns:54% 46%;align-items:center}
+.bank-copy {position:relative;z-index:1}
+.bank-label {display:flex;gap:10px;align-items:center;font-size:23px;font-weight:800;letter-spacing:-.035em}
+.bank-label span {display:grid;place-items:center;width:36px;height:36px;background:linear-gradient(135deg,#ff4356,#c30031);border-radius:11px;font-weight:950;font-size:19px}
+#bank-title {font-size:clamp(44px,5.6vw,80px);line-height:1.04;letter-spacing:-.05em;color:white;margin:25px 0 20px}
+#bank-title em {font-style:normal;color:#ff637c;background:linear-gradient(105deg,#ff4f71 10%,#ffb789);background-clip:text;-webkit-text-fill-color:transparent}
+.bank-copy p {max-width:495px;font-size:clamp(17px,1.4vw,20px);line-height:1.55;color:#efe6f1;margin:0}
+.bank-demo {max-width:min(94%,460px);margin:30px 0 24px}
+.bank-demo>div:first-child {display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px}
+.bank-demo span {font-variant-numeric:tabular-nums;color:#efc9dc}
+.bank-steps {display:flex;gap:5px;margin:12px 0 4px}
+.bank-steps i {flex:1;height:12px;border-radius:4px;background:#ffffff24}
+.bank-steps i.filled {background:#ff486b;box-shadow:0 0 18px #ff244655}
+.bank-steps i.filled:last-child {background:#ffc581}
+.bank-demo button {padding:10px 0;background:none;color:#ffd0d9;border:none;font:inherit;font-weight:600;font-size:14px;cursor:pointer}
+.bank-join {display:inline-flex;align-items:center;gap:20px;padding:14px 24px;font-weight:750;border-radius:32px;background:#e2113a;color:white;box-shadow:0 8px 26px #ec003b38}
+.bank-join:hover {background:#bc0e31}
+.bank-join span {font-size:22px}
+.bank-copy small {display:block;color:#d6c5d1;margin-top:18px;line-height:1.55}
+.bank-art {position:relative;display:grid;place-items:center;isolation:isolate}
+.bank-art::before {content:"";position:absolute;z-index:-1;width:166%;aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 52px,#ffb3be36 53px,transparent 54px);mask-image:radial-gradient(#000 30%,transparent 71%)}
+.bank-device {position:relative;width:54%;aspect-ratio: .476;overflow:hidden;border-radius:16% / 7.7%;transform:rotate(6deg);box-shadow:0 38px 54px #08041177,0 0 0 2px #eee6;background:#131313}
+.bank-device img {position:absolute;width:106%;max-width:none;height:auto;top:-.6%;left:-3%}
+.bank-ticket {position:absolute;bottom:14%;left:0;display:flex;gap:12px;align-items:center;border-radius:19px;background:#fff8ed;color:#33162a;padding:17px 22px;box-shadow:0 18px 36px #27041355;transform:rotate(-5deg)}
+.bank-ticket span {display:grid;place-items:center;background:#ffd18a;border-radius:50%;width:38px;height:38px;font-size:22px;font-weight:850}
+.bank-ticket strong,.bank-ticket small {display:block}
+.bank-ticket small {margin-top:4px;color:#87452f}
+@media(max-width:850px){
+  .bank-layout {grid-template-columns:100%;gap:44px}
+  .bank-art {width:min(100%,430px);margin:auto}
+  .bank-copy {text-align:center}
+  .bank-label {justify-content:center}
+  #bank-title {font-size:clamp(36px,10.8vw,64px)}
+  .bank-copy p,.bank-demo {margin-inline:auto}
+  .bank-demo {max-width:min(100%,450px)}
+  .bank-demo>div:first-child {font-size:clamp(11px,3.4vw,15px)}
+  .bank-ticket {font-size:14px;padding:12px;gap:8px}
+  .bank-copy small {font-size:13px}
+  #rydrbank {background:radial-gradient(ellipse 92% 44% at 55% 77%,#c41b45,transparent),#110e1e}
+}
+@media(prefers-reduced-motion:no-preference){
+  .bank-steps i.filled {animation:stamp .36s ease-out}
+  .bank-art.earning .bank-ticket {opacity:0}
+  .bank-art.unlocked .bank-ticket {animation:unlock .65s cubic-bezier(.2,.9,.3,1.28) both}
+  .bank-art.unlocked .bank-device {animation:lift 1s ease-in-out}
+  @keyframes stamp {from{transform:scale(.6)}60%{transform:scale(1.08)}}
+  @keyframes unlock {from{opacity:0;transform:translate(30%,-30%) scale(.4) rotate(12deg)}}
+  @keyframes lift {50%{transform:translateY(-12px) rotate(2deg)}}
+}
