@@ -106,3 +106,42 @@
   #waitlist .waitlist-inner{gap:12px}
   #waitlist form{padding:12px}
 }
+
+/* The booking screenshots contain screen content only. */
+.showcase .screen-gallery {align-items:start;gap:clamp(14px,1.5vw,24px)}
+.booking-phone {
+  position:relative;
+  aspect-ratio: 1 / 2.065;
+  border-radius:16% / 7.75%;
+  background:linear-gradient(115deg,#54545a,#dedde3 12%,#37373e 29%,#92939a 58%,#eee 79%,#55555b);
+  box-shadow:0 18px 35px -12px #10121e55,0 2px 5px #10121e33,inset 0 0 0 1px #46474c;
+  margin:0 auto;
+}
+.booking-phone::before {
+  content:"";position:absolute;
+  border-radius:inherit;
+  background:#09090b;
+  inset:.58% 1.15%;
+}
+.booking-phone::after {
+  content:"";position:absolute;inset:0 -1%;pointer-events:none;
+  background:linear-gradient(#999,#343438) left 16% / 1.1% 4%,
+    linear-gradient(#999,#343438) left 26% / 1.1% 7%,
+    linear-gradient(#999,#343438) left 36% / 1.1% 7%,
+    linear-gradient(#999,#343438) right 31% / 1.1% 11%;
+  background-repeat:no-repeat;
+}
+.booking-screen {position:absolute;inset:1.75% 3.6%;overflow:hidden;border-radius:13.5% / 6.3%;background:white}
+.booking-screen::before {content:"";position:absolute;inset:0 0 auto;aspect-ratio:390/47;background:url("assets/launch/status.svg") center/contain no-repeat;z-index:1}
+.screen-gallery figure:nth-child(2) .booking-screen::before {display:none}
+.screen-gallery .booking-screen img {display:block;width:100%;height:100%;border:0;border-radius:0;box-shadow:none;object-fit:fill}
+.booking-island {position:absolute;width:30%;height:3.65%;top:1.15%;left:35%;border-radius:999px;background:radial-gradient(circle at 86% 50%,#374564 0%,#151729 4%,#000 8%)}
+.booking-screen::after {content:"";position:absolute;bottom:.85%;left:34%;width:32%;height:.55%;border-radius:999px;background:#101015}
+@media(max-width:980px){
+  .showcase .screen-gallery {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .showcase .screen-gallery figure:nth-child(2):hover {transform:none}
+}
+@media(max-width:640px){
+  .showcase .screen-gallery {grid-template-columns:1fr;gap:34px}
+  .showcase .screen-gallery figure {width:min(78%,270px);margin:auto}
+}
