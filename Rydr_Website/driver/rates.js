@@ -5,7 +5,8 @@
   const trips = Array.from(demo.querySelectorAll("[data-miles]"));
   const screen = card.querySelector(".rate-values");
   const amounts = screen.querySelectorAll("text");
-  const total = demo.querySelector("output");
+  const total = demo.querySelector(".rate-total output");
+  const share = demo.querySelector(".rate-share output");
   const initial = fields.map(row => Math.round(Number(row.querySelector("strong").textContent.slice(1))*100));
   let rates = initial.slice();
   let trip = trips[0];
@@ -15,7 +16,8 @@
     const [minimum, mile, minute] = rates;
     const subtotal = Math.max(minimum,mile*Number(trip.dataset.miles)+minute*Number(trip.dataset.minutes));
     total.value = money(subtotal);
-    if (motion.matches && total.animate) total.animate([{transform:"scale(.9)",opacity:.6},{transform:"scale(1)",opacity:1}],{duration:240});
+    share.value = money(Math.round(subtotal * 90 / 100));
+    if (motion.matches && share.animate) share.animate([{transform:"scale(.9)",opacity:.6},{transform:"scale(1)",opacity:1}],{duration:240});
     fields.forEach((row,i)=>{
       const amount = money(rates[i]);
       row.querySelector("strong").textContent = amount;

@@ -93,7 +93,12 @@
                 <button type="button" aria-pressed="true" data-miles="8" data-minutes="20">8 mi · 20 min</button>
                 <button type="button" aria-pressed="false" data-miles="1" data-minutes="5">1 mi · 5 min</button>
               </div>
-              <div class="rate-total"><div>Example fare subtotal<small>Before fees, tips or adjustments</small></div><output aria-live="polite">$13.60</output></div>
+              <div class="rate-total">Example fare subtotal<output aria-label="Fare subtotal">$13.60</output></div>
+              <div class="rate-share">
+                <div>Your estimated share <strong>90%</strong></div>
+                <output aria-label="Estimated driver share" aria-live="polite">$12.24</output>
+                <small>Standard rides · Before fees, tips, wait time and adjustments. The rider booking fee is separate.</small>
+              </div>
           </div>
           <p class="rate-note">In the Driver app, edit and save your Rate Card while offline.</p>
         </div>

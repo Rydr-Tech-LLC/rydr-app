@@ -32,8 +32,11 @@
 .rate-trips button {flex:1;border-radius:12px;font-size:14px;color:#494956}
 .rate-trips [aria-pressed=true] {background:#161828;color:white}
 .rate-total {font-weight:750}
-.rate-total small {display:block;font-weight:500;font-size:12px;color:#686270;margin-top:4px}
-.rate-total output {color:#c40e34;font-size:30px;font-weight:850;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.rate-share {display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 10px;background:#e9f9f1;color:#10543e;border-radius:14px;padding:14px;margin-top:10px;font-weight:700}
+.rate-share strong {white-space:nowrap}
+.rate-share small {grid-column:1/-1;font-weight:500;font-size:12px;line-height:1.4;color:#366153}
+.rate-total output {font-size:19px;font-weight:750;font-variant-numeric:tabular-nums}
+.rate-share output {color:#08714d;font-size:30px;font-weight:850;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
 .rate-copy .rate-note {font-size:14px}
 .rate-art {margin:0;position:relative;display:grid;justify-items:center;isolation:isolate}
 .rate-art::before {content:"";position:absolute;z-index:-1;inset:-16% -32%;background:repeating-linear-gradient(31deg,#c21a380e 0 2px,transparent 2px 42px),repeating-linear-gradient(121deg,#c21a3812 0 2px,transparent 2px 42px);mask-image:radial-gradient(ellipse,#000 25%,transparent 72%)}
@@ -54,7 +57,7 @@
   .rate-copy p {font-size:16px}
   .rate-demo {font-size:14px;padding:8px 12px 16px}
   .rate-row {grid-template-columns:1fr 44px 54px 44px;gap:2px;font-size:13px}
-  .rate-total output {font-size:24px}
+  .rate-share output {font-size:24px}
   .rate-trips button {font-size:13px}
   .rate-demo-head button {font-size:12px}
 }
@@ -63,7 +66,7 @@
   .rate-enter .rate-row {animation:rate-highlight .85s .45s}
   .rate-enter .rate-row:nth-child(3) {animation-delay:1.05s}
   .rate-enter .rate-row:nth-child(4) {animation-delay:1.65s}
-  .rate-enter .rate-total output {animation:rate-pop .55s 2.3s}
+  .rate-enter .rate-share output {animation:rate-pop .55s 2.3s}
   @keyframes rate-arrive {from {transform:translateY(38px) rotate(-3deg);opacity:.3}}
   @keyframes rate-highlight {50% {background:#ffedf0;color:#be1235;transform:translateX(4px)}}
   @keyframes rate-pop {50% {transform:scale(1.12)}}
