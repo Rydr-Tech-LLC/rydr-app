@@ -26,10 +26,10 @@
 .devices {position:relative;aspect-ratio:1.04}
 .devices:before {content:"";position:absolute;inset:-40%;background:repeating-linear-gradient(35deg,#ffffff0d 0 2px,transparent 2px 56px),repeating-linear-gradient(125deg,#ffffff0d 0 2px,transparent 2px 56px);mask-image:radial-gradient(ellipse,#000 34%,transparent 71%)}
 .devices svg {position:absolute;width:118%;left:-9%;top:-6%}
-.devices img {position:absolute;width:37%;height:80%;top:14%;object-fit:cover;border-radius:16% / 8%;box-shadow:0 30px 46px #04031380;background:#111}
-.devices img:first-of-type {left:3%;transform:rotate(-10deg)}
-.devices img:nth-of-type(2) {left:31.5%;top:6%;z-index:1}
-.devices img:last-of-type {right:3%;transform:rotate(10deg)}
+.devices > img, .devices > .booking-phone {position:absolute;width:37%;height:80%;top:14%;object-fit:cover;border-radius:16% / 8%;box-shadow:0 30px 46px #04031380;background:#111}
+.devices > img:first-of-type {left:3%;transform:rotate(-10deg)}
+.devices > img:nth-of-type(2) {left:31.5%;top:6%;z-index:1}
+
 #waitlist {scroll-margin-top:72px;padding:64px 5%}
 #waitlist .waitlist-inner {max-width:1180px;margin:auto}
 #waitlist form {border-radius:22px;box-shadow:0 15px 46px #12162510}
@@ -133,8 +133,8 @@
 }
 .booking-screen {position:absolute;inset:1.75% 3.6%;overflow:hidden;border-radius:13.5% / 6.3%;background:white}
 .booking-screen::before {content:"";position:absolute;inset:0 0 auto;aspect-ratio:390/47;background:url("assets/launch/status.svg") center/contain no-repeat;z-index:1}
-.screen-gallery figure:nth-child(2) .booking-screen::before {display:none}
-.screen-gallery .booking-screen img {display:block;width:100%;height:100%;border:0;border-radius:0;box-shadow:none;object-fit:fill}
+.devices .booking-screen::before, .screen-gallery figure:nth-child(2) .booking-screen::before {display:none}
+.booking-screen img {display:block;width:100%;height:100%;border:0;border-radius:0;box-shadow:none;object-fit:fill}
 .booking-island {position:absolute;width:30%;height:3.65%;top:1.15%;left:35%;border-radius:999px;background:radial-gradient(circle at 86% 50%,#374564 0%,#151729 4%,#000 8%)}
 .booking-screen::after {content:"";position:absolute;bottom:.85%;left:34%;width:32%;height:.55%;border-radius:999px;background:#101015}
 @media(max-width:980px){
@@ -144,4 +144,12 @@
 @media(max-width:640px){
   .showcase .screen-gallery {grid-template-columns:1fr;gap:34px}
   .showcase .screen-gallery figure {width:min(78%,270px);margin:auto}
+}
+
+.devices > .booking-phone {
+  position:absolute;
+  top:14%;
+  right:3%;
+  transform:rotate(10deg);
+  box-shadow:0 30px 46px #04031380,inset 0 0 0 1px #46474c;
 }
