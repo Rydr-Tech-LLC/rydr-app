@@ -40,7 +40,7 @@
 .rate-art::after {content:"";position:absolute;z-index:-1;top:15%;width:85%;height:66%;border:3px solid #f1405c;border-radius:48px;transform:rotate(-17deg);box-shadow:0 0 0 5px #fff7}
 .rate-phone {position:relative;width:min(64%,287px);aspect-ratio:1/2.05;background:linear-gradient(128deg,#27242d,#dfdfe4 15%,#434550 38%,#bebec7 71%,#30303a);border-radius:16% / 7.7%;box-shadow:0 28px 40px #60112540,0 0 0 1px #36323b;transform:rotate(4deg)}
 .rate-phone::before {content:"";position:absolute;inset:.55% 1.1%;background:#080809;border-radius:inherit}
-.rate-phone img {position:absolute;inset:1.7% 3.5%;width:93%;height:96.6%;object-fit:cover;object-position:top;border-radius:13.7% / 6.3%}
+.rate-phone img, .rate-values {position:absolute;inset:1.7% 3.5%;width:93%;height:96.6%;object-fit:cover;object-position:top;border-radius:13.7% / 6.3%}
 .rate-phone::after {content:"";position:absolute;background:#000;inset:3% 30% auto 29%;height:3.95%;border-radius:999px}
 .rate-art figcaption {margin-top:30px;font-size:13px;font-weight:650;color:#6d4551}
 @media(max-width:900px){
@@ -68,3 +68,9 @@
   @keyframes rate-highlight {50% {background:#ffedf0;color:#be1235;transform:translateX(4px)}}
   @keyframes rate-pop {50% {transform:scale(1.12)}}
 }
+
+/* Align the live fields with the top-aligned crop of the original screen. */
+.rate-values {display:none;pointer-events:none;overflow:hidden}
+.rate-values.ready {display:block}
+.rate-values rect {fill:white}
+.rate-values text {fill:black;text-anchor:end;font-size:64px;font-weight:800;font-variant-numeric:tabular-nums}

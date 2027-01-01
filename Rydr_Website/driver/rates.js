@@ -3,6 +3,8 @@
   const demo = card.querySelector(".rate-demo");
   const fields = Array.from(demo.querySelectorAll(".rate-row"));
   const trips = Array.from(demo.querySelectorAll("[data-miles]"));
+  const screen = card.querySelector(".rate-values");
+  const amounts = screen.querySelectorAll("text");
   const total = demo.querySelector("output");
   const initial = fields.map(row => Math.round(Number(row.querySelector("strong").textContent.slice(1))*100));
   let rates = initial.slice();
@@ -15,7 +17,16 @@
     total.value = money(subtotal);
     if (motion.matches && total.animate) total.animate([{transform:"scale(.9)",opacity:.6},{transform:"scale(1)",opacity:1}],{duration:240});
     fields.forEach((row,i)=>{
-      row.querySelector("strong").textContent = money(rates[i]);
+      const amount = money(rates[i]);
+      row.querySelector("strong").textContent = amount;
+      const value = amounts[i];
+      if (value.textContent !== amount.slice(1)) {
+        value.textContent = amount.slice(1);
+        value.style.fontSize = Math.min(64, 360 / value.textContent.length) + "px";
+        if (motion.matches && value.animate && screen.classList.contains("ready")) {
+          value.animate([{fill:"#e2113a"},{fill:"#000"}],{duration:550});
+        }
+      }
       row.querySelector("[data-step='-5']").disabled = rates[i]<5;
     });
     trips.forEach(button=>button.setAttribute("aria-pressed",String(button===trip)));
@@ -30,6 +41,8 @@
   demo.querySelector("[data-reset]").addEventListener("click",()=>{
     rates=initial.slice();trip=trips[0];update();
   });
+  update();
+  screen.classList.add("ready");
   demo.hidden=false;
   if ("IntersectionObserver" in window){
     const observer=new IntersectionObserver(([entry])=>{
