@@ -1289,6 +1289,10 @@ service cloud.firestore {
       }
     }
 
+    match /driverRatingDecisions/{driverId} {
+      allow get: if signedIn() && request.auth.uid == driverId;
+    }
+
     match /riderRatings/{ratingId} {
       allow read: if signedIn() && (resource.data.driverId == request.auth.uid || isAdmin());
       allow create, update, delete: if isAdmin();

@@ -1,3 +1,4 @@
+const safety = require("./ridePairSafety");
 const {filterLiveBetaCandidates} = require("../../firebase/functions/src/services/liveBetaAccessPolicy");
 const { evaluateDriverCompliance } = require("../../firebase/functions/src/services/driverCompliancePolicy");
 const { requireExecutiveEnabled } = require("./premiumPlatformService");
@@ -130,6 +131,7 @@ async function candidateSnapshots(db) {
 }
 
 async function eligibleCandidates({
+  riderId,
   db,
   rideType,
   pickup,
@@ -145,7 +147,9 @@ async function eligibleCandidates({
   const compliancePolicy = (await db.collection("platformConfig").doc("driverCompliance").get()).data() ?? {};
   const excluded = new Set(excludedDriverIds);
   const candidates = [];
-  const publicSnapshots = await candidateSnapshots(db);
+  const pool = await candidateSnapshots(db);
+  const allowed = new Set(await safety.allowedIds(db, riderId, pool.map(doc => doc.id)));
+  const publicSnapshots = pool.filter(doc => allowed.has(doc.id));
   const canonicalSnapshots = publicSnapshots.length > 0
     ? await db.getAll(...publicSnapshots.map((snapshot) => db.collection("drivers").doc(snapshot.id)))
     : [];
@@ -221,6 +225,7 @@ async function routeForPayload(payload, routeProvider) {
 }
 
 async function buildCandidateQuotes({
+  riderId,
   db,
   rideType,
   pickup,
@@ -237,6 +242,7 @@ async function buildCandidateQuotes({
   nowMillis = Date.now()
 }) {
   let candidates = await eligibleCandidates({
+    riderId,
     db,
     rideType,
     pickup,
@@ -296,7 +302,7 @@ async function previewScheduledRide({ riderId, authorization, payload, db = getF
   await paymentVerifier({ riderId, authorization });
   const { pickup, dropoff, route } = await routeForPayload(payload, routeProvider);
   const candidates = await buildCandidateQuotes({
-    db,
+    riderId, db,
     rideType,
     pickup,
     dropoff,
@@ -347,7 +353,7 @@ async function createScheduledRide({ riderId, authorization, payload, db = getFi
 
   const requestRef = db.collection("scheduledRideRequests").doc();
   const { pickup, dropoff, route } = await routeForPayload(payload, routeProvider);
-  const candidates = await buildCandidateQuotes({ db, rideType, pickup, dropoff, route, scheduledRideId: requestRef.id, scheduledPickupMillis: pickupMillis });
+  const candidates = await buildCandidateQuotes({ riderId, db, rideType, pickup, dropoff, route, scheduledRideId: requestRef.id, scheduledPickupMillis: pickupMillis });
   if (candidates.length === 0) throw error("No eligible scheduled drivers are available for this trip", 409);
   const riderApprovedMaxCents = Math.round(Number(payload.riderApprovedMaxCents));
   if (mode === "quickSchedule" && (!Number.isFinite(riderApprovedMaxCents) || riderApprovedMaxCents <= 0)) {
@@ -506,6 +512,7 @@ async function respondToScheduledRide({ driverId, requestId, response, db = getF
       tx.get(db.collection("platformConfig").doc("driverCompliance"))
     ]);
     const current = currentSnap.data();
+    await safety.requirePair(db, current.riderId, driverId, tx);
     if (!currentOpportunitySnap.exists || currentOpportunitySnap.data().status !== "available") {
       throw error("This scheduled opportunity is no longer open", 409);
     }
@@ -557,7 +564,7 @@ function onlineReadinessDeadlineMillis({ pickupMillis, etaSeconds }) {
 
 async function assignedDriverReadiness({ db, request, nowMillis, routeProvider = getDirections }) {
   const driverId = request.assignedDriverId;
-  if (!driverId) return { online: false, etaSeconds: null };
+  if (!driverId || await safety.blocked(db, request.riderId, driverId)) return { online: false, etaSeconds: null };
   const [statusSnap, publicSnap, driverSnap, policySnap] = await Promise.all([
     db.collection("driver_status").doc(driverId).get(),
     db.collection("publicDriverProfiles").doc(driverId).get(),
@@ -594,7 +601,7 @@ async function startAutomaticReplacement({ db, requestRef, request, now, routePr
   const pickup = coordinate(request.pickupCoordinate, "pickupCoordinate");
   const dropoff = coordinate(request.dropoffCoordinate, "dropoffCoordinate");
   const candidates = await buildCandidateQuotes({
-    db,
+    riderId: request.riderId, db,
     rideType: request.rideType,
     pickup,
     dropoff,
@@ -666,6 +673,7 @@ async function selectScheduledDriver({ riderId, requestId, driverId, db = getFir
     ]);
     if (!requestSnap.exists || requestSnap.data().riderId !== riderId) throw error("Scheduled ride not found", 404);
     const request = requestSnap.data();
+    await safety.requirePair(db, riderId, driverId, tx);
     if (!driverSnap.exists || !scheduledCandidateEligible(driverSnap.data(), request.rideType, policySnap.data() ?? {}, timestampMillis(request.scheduledPickupAt) || now.toMillis())) {
       throw error("That driver is no longer eligible for this scheduled ride", 409);
     }
@@ -699,6 +707,7 @@ async function checkInScheduledRide({ driverId, requestId, etaSeconds, db = getF
   if (!snapshot.exists) throw error("Scheduled ride not found", 404);
   const request = snapshot.data();
   if (request.assignedDriverId !== driverId) throw error("This scheduled ride is assigned to another driver", 403);
+  await safety.requirePair(db, request.riderId, driverId);
   if (!["confirmed", "checkInRequired", "checkedIn"].includes(request.status)) throw error("This scheduled ride cannot be checked in", 409);
   const pickupMillis = timestampMillis(request.scheduledPickupAt);
   const activationMillis = pickupMillis - ((eta + ACTIVATION_BUFFER_SECONDS) * 1000);
@@ -764,7 +773,7 @@ async function cancelScheduledRide({ uid, requestId, reason, db = getFirestore()
   const dropoff = coordinate(request.dropoffCoordinate, "dropoffCoordinate");
   const route = { distanceMeters: request.backendDistanceMeters, durationSeconds: request.backendDurationSeconds };
   const candidates = await buildCandidateQuotes({
-    db,
+    riderId: request.riderId, db,
     rideType: request.rideType,
     pickup,
     dropoff,
@@ -885,7 +894,7 @@ async function activateScheduledDispatchFallback({ requestId, db = getFirestore(
   const dropoff = coordinate(request.dropoffCoordinate, "dropoffCoordinate");
   const route = { distanceMeters: request.backendDistanceMeters, durationSeconds: request.backendDurationSeconds };
   const candidates = (await buildCandidateQuotes({
-    db,
+    riderId: request.riderId, db,
     rideType: request.rideType,
     pickup,
     dropoff,
@@ -974,6 +983,12 @@ async function sweepScheduledRides({ db = getFirestore(), now = admin.firestore.
     const request = doc.data();
     const pickupMillis = timestampMillis(request.scheduledPickupAt);
     if (!pickupMillis) continue;
+    if (["confirmed", "checkInRequired", "checkedIn"].includes(request.status) && request.assignedDriverId
+        && await safety.blocked(db, request.riderId, request.assignedDriverId)) {
+      const action = await startAutomaticReplacement({ db, requestRef: doc.ref, request, now, routeProvider });
+      results.push({ requestId: doc.id, action });
+      continue;
+    }
     if (["confirmed", "checkInRequired"].includes(request.status)
         && request.assignedDriverId
         && nowMillis >= pickupMillis - ONLINE_READINESS_WINDOW_MS) {

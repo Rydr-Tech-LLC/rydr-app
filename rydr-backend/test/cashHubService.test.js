@@ -106,14 +106,16 @@ test("Cash Hub audience includes active approved drivers without requiring dispa
     }
   ];
   const db = {
+    getAll: async (...refs) => refs.map(() => ({exists:false})),
     collection(name) {
+      if (name === "ridePairBlocks") return {doc:id=>({id})};
       if (name === "drivers") return { limit: () => ({ get: async () => ({ docs: driverDocuments }) }) };
       if (name === "platformConfig") return { doc: () => ({ get: async () => ({ exists: true, data: () => enabledConfig }) }) };
       throw new Error(`Unexpected collection: ${name}`);
     }
   };
   const audience = await eligibleDriverAudience(
-    db,
+    db, "rider",
     { latitude: 33.749, longitude: -84.388 },
     PUBLIC_VISIBILITY
   );

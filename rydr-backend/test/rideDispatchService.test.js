@@ -27,6 +27,8 @@ class FakeRef {
 }
 
 class FakeCollection {
+  where() { return this; }
+  async get() { return { docs: [] }; }
   constructor(db, path) { this.db = db; this.path = path; }
   doc(id) { return new FakeRef(this.db, `${this.path}/${id}`); }
 }

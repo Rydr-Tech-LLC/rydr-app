@@ -1,3 +1,4 @@
+const safety = require("./ridePairSafety");
 const { admin, getFirestore } = require("../config/firebase");
 const { isApprovedDriver } = require("./driverPresenceService");
 const { getDirections } = require("./appleMapsService");
@@ -107,14 +108,14 @@ function driverCanAccessRequest(request, driverUid) {
     && request.allowedDriverUids.includes(driverUid);
 }
 
-async function eligibleDriverAudience(db, pickupCoordinate, visibility, favoriteUids = []) {
+async function eligibleDriverAudience(db, riderId, pickupCoordinate, visibility, favoriteUids = []) {
   const [drivers, configSnap] = await Promise.all([
     db.collection("drivers").limit(500).get(),
     db.collection("platformConfig").doc("cashRydrHub").get()
   ]);
   const config = configSnap.exists ? configSnap.data() : {};
   const favoriteSet = new Set(favoriteUids);
-  return drivers.docs.filter((doc) => {
+  const ids = drivers.docs.filter((doc) => {
     const profile = doc.data();
     if (!cashHubAccessAllowed(profile, config, "driver")) return false;
     if (visibility === FAVORITES_VISIBILITY && !favoriteSet.has(doc.id)) return false;
@@ -122,7 +123,8 @@ async function eligibleDriverAudience(db, pickupCoordinate, visibility, favorite
     if (!pickupCoordinate || !driverCoordinate) return true;
     const miles = distanceMilesBetween(pickupCoordinate, driverCoordinate);
     return miles !== null && miles <= CASH_HUB_PUBLIC_RADIUS_MILES;
-  }).map((doc) => doc.id).slice(0, CASH_HUB_AUDIENCE_LIMIT);
+  }).map((doc) => doc.id);
+  return (await safety.allowedIds(db, riderId, ids)).slice(0, CASH_HUB_AUDIENCE_LIMIT);
 }
 
 async function routeEvidence(payload, scheduledTime, tripFormat = "One-way") {
@@ -414,6 +416,7 @@ async function optOutCashHub({ uid, role: rawRole, db = getFirestore(), nowMilli
 }
 
 async function assertParticipantsNotBlocked(db, riderUid, driverUid) {
+  await safety.requirePair(db, riderUid, driverUid);
   const [riderBlock, driverBlock] = await Promise.all([
     db.collection("riders").doc(riderUid).collection("cashHubBlockedDrivers").doc(driverUid).get(),
     db.collection("drivers").doc(driverUid).collection("cashHubBlockedRiders").doc(riderUid).get()
@@ -423,7 +426,7 @@ async function assertParticipantsNotBlocked(db, riderUid, driverUid) {
 
 async function favoriteDriverUids(db, riderUid) {
   const snapshot = await db.collection("riders").doc(riderUid).collection("cashHubFavoriteDrivers").limit(10).get();
-  return snapshot.docs.map((doc) => doc.id).filter(Boolean);
+  return safety.allowedIds(db, riderUid, snapshot.docs.map((doc) => doc.id).filter(Boolean));
 }
 
 async function updateCashHubRelationship({ uid, action, payload, db = getFirestore() }) {
@@ -533,7 +536,7 @@ async function createCashHubRequest({ uid, payload, db = getFirestore(), nowMill
   const allowedDriverUids = fields.visibility === FAVORITES_VISIBILITY ? await favoriteDriverUids(db, uid) : [];
   if (fields.visibility === FAVORITES_VISIBILITY && allowedDriverUids.length === 0) throw error("Add at least one favorite driver before using favorite-only visibility", 409);
   const evidence = await routeEvidence(payload, fields.scheduledTime, fields.tripFormat);
-  const eligibleDriverUids = await eligibleDriverAudience(db, evidence.pickupCoordinate, fields.visibility, allowedDriverUids);
+  const eligibleDriverUids = await eligibleDriverAudience(db, uid, evidence.pickupCoordinate, fields.visibility, allowedDriverUids);
   const ref = db.collection("cashRydrRequests").doc();
   const now = admin.firestore.Timestamp.fromMillis(nowMillis);
   const result = { requestId: ref.id, status: "open" };
@@ -581,7 +584,7 @@ async function commandCashHubRequest({ uid, requestId, action, payload, db = get
     preparedEdit = {
       ...fields,
       ...evidence,
-      eligibleDriverUids: await eligibleDriverAudience(db, evidence.pickupCoordinate, fields.visibility, favoriteAudience),
+      eligibleDriverUids: await eligibleDriverAudience(db, uid, evidence.pickupCoordinate, fields.visibility, favoriteAudience),
       backendAudienceVersion: 1
     };
   } else if (action === "visibility") {
@@ -590,7 +593,7 @@ async function commandCashHubRequest({ uid, requestId, action, payload, db = get
     const visibility = normalizeVisibility(payload?.visibility, preflightRequest.data().visibility);
     preparedVisibility = {
       visibility,
-      eligibleDriverUids: await eligibleDriverAudience(db, preflightRequest.data().pickupCoordinate, visibility, favoriteAudience),
+      eligibleDriverUids: await eligibleDriverAudience(db, uid, preflightRequest.data().pickupCoordinate, visibility, favoriteAudience),
       backendAudienceVersion: 1
     };
   }
@@ -650,6 +653,7 @@ async function commandCashHubRequest({ uid, requestId, action, payload, db = get
     } else if (action === "driver_connect") {
       if (request.status !== "open" || request.connectedDriverUid) throw error("Request is no longer available", 409);
       if (!driverCanAccessRequest(request, uid)) throw error("This CashRydr Hub request is not available to this driver", 403);
+      await safety.requirePair(db, request.riderUid, uid, tx);
       const driver = actorProfile;
       const driverName = verifiedDriverName(driver);
       const vehicleInfo = driverVehicleSummary(driver);
@@ -667,6 +671,7 @@ async function commandCashHubRequest({ uid, requestId, action, payload, db = get
       const offerSnap = await tx.get(conversationRef);
       if (!offerSnap.exists || offerSnap.data().riderUid !== uid || offerSnap.data().requestId !== requestId) throw error("Offer not found", 404);
       const offer = offerSnap.data();
+      await safety.requirePair(db, request.riderUid, offer.driverUid, tx);
       if (offer.offerStatus !== "pending" || offer.status !== "open") throw error("Offer is no longer pending", 409);
       if (offer.priceProposedByUid === uid) throw error("The other participant must respond to this price", 409);
       const driverSnap = await tx.get(db.collection("drivers").doc(offer.driverUid));
@@ -706,6 +711,7 @@ async function commandCashHubRequest({ uid, requestId, action, payload, db = get
     } else if (action === "driver_status") {
       if (!isDriver || !isCashHubConnectedStatus(request.status)) throw error("Only the connected driver may update status", 403);
       const next = text(payload?.status, 30);
+      if (next !== "completed") await safety.requirePair(db, request.riderUid, uid, tx);
       const fields = { confirmed: "driverConfirmedAt", arrived: "driverArrivedAt", started: "cashRideStartedAt", completed: "cashCompletedAt" };
       if (!fields[next] || !canTransitionDriverQueue(request.driverQueueStatus, next)) throw error("Invalid Cash Hub status transition", 409);
       const evidenceLocation = validateLifecycleEvidence(request, next, actorProfile, nowMillis);
@@ -754,6 +760,7 @@ async function createCashHubOffer({ uid, requestId, payload, db = getFirestore()
     if (!requestSnap.exists || requestSnap.data().status !== "open") throw error("Request is no longer accepting offers", 409);
     const request = requestSnap.data();
     if (!driverCanAccessRequest(request, uid)) throw error("This CashRydr Hub request is not available to this driver", 403);
+    await safety.requirePair(db, request.riderUid, uid, tx);
     const riderBlockRef = db.collection("riders").doc(request.riderUid).collection("cashHubBlockedDrivers").doc(uid);
     const driverBlockRef = db.collection("drivers").doc(uid).collection("cashHubBlockedRiders").doc(request.riderUid);
     const [existingConversation, riderBlock, driverBlock, existingMessage] = await Promise.all([
@@ -832,6 +839,7 @@ async function commandCashHubConversation({ uid, conversationId, action, payload
     }
     if (!snap.exists) throw error("Conversation not found", 404);
     const conversation = snap.data();
+    if (["propose_price", "accept_price"].includes(action)) await safety.requirePair(db, conversation.riderUid, conversation.driverUid, tx);
     const role = uid === conversation.riderUid ? "rider" : uid === conversation.driverUid ? "driver" : null;
     if (!role) throw error("Not a conversation participant", 403);
     const now = admin.firestore.Timestamp.fromMillis(nowMillis);

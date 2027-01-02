@@ -119,8 +119,9 @@ test("sessions rank by saved rider preference and canonical driver disclosures",
     return {path,id:path.split('/').at(-1),collection:key=>ref(`${path}/${key}`),doc:(id='session')=>ref(`${path}/${id}`),where:()=>ref(path),limit:()=>ref(path),
       async get() {
         reads.push(path);
+        if(path.startsWith("ridePairBlocks/")) return {exists:false};
         if(path==='publicDriverProfiles') return {docs:Object.keys(drivers).map(id=>({id,data:()=>({isOnline:true,driverSex:'female',approximateLocation:{lat:33.749,lng:-84.388}})}))};
-        if(path.endsWith('/scheduledRideLocks')) return {docs:[]};
+        if(path==='rides'||path.endsWith('/scheduledRideLocks')) return {docs:[]};
         const value=path==='riders/authenticated-rider/ridePreferences/current'?{genderPreference:'Female'}
           :path==='platformConfig/stripeRuntime'?{status:'ready',mode:'test'}
           :path.startsWith('drivers/')?drivers[path.split('/')[1]]
@@ -187,9 +188,12 @@ test("match sessions expose only the chosen quote and rerank after a driver canc
     };
   });
   let stored;
+  const assignments = {};
   const collection = path => ({
-    where(){return this;}, limit(){return this;},
-    async get(){return {docs:path==="publicDriverProfiles" ? await db.getAll(...ids.map(id=>this.doc(id))) : []};},
+    where(field,op,value){if(field==="driverId") this.driver=value;return this;}, limit(){return this;},
+    async get(){
+      if (path==="rides") return {docs:(assignments[this.driver] || []).map(ride=>({data:()=>ride}))};
+      return {docs:path==="publicDriverProfiles" ? await db.getAll(...ids.map(id=>this.doc(id))) : []};},
     doc(id="session"){
       const key = path+"/"+id;
       return {id, collection:name=>collection(key+"/"+name),
@@ -199,9 +203,9 @@ test("match sessions expose only the chosen quote and rerank after a driver canc
   });
   const db = {collection,getAll:(...refs)=>Promise.all(refs.map(ref=>ref.get()))};
   let times = [30,90,200,600];
-  const match = (matchMode,excludedDriverIds=[]) => createRideMatchSession({
+  const match = (matchMode,excludedDriverIds=[],preferAvailable=false,favoriteDriverId=null) => createRideMatchSession({
     riderId:"rider", db,
-    payload:{matchMode,excludedDriverIds,rideType:"Rydr Go",pickupCoordinate:{lat:33.75,lng:-84.39},
+    payload:{matchMode,excludedDriverIds,preferAvailable,favoriteDriverId,rideType:"Rydr Go",pickupCoordinate:{lat:33.75,lng:-84.39},
       dropoffCoordinate:{lat:33.8,lng:-84.3}},
     routeProvider:async ({origin})=>({route:{distanceMeters:2000,
       durationSeconds:times[Math.round((origin.latitude-33.751)*1000)] ?? 300}})
@@ -209,8 +213,38 @@ test("match sessions expose only the chosen quote and rerank after a driver canc
   assert.deepEqual((await match("manual")).candidates.map(c=>c.driverId),["a","b","c"]);
   assert.deepEqual((await match("quick")).candidates.map(c=>c.driverId),["d"]);
   assert.deepEqual(stored.candidateIds,["d"]);
+  records["favoriteDriverLists/rider"] = {ids:["a"]};
+  records["driver_status/a"].selectedRideTypes = ["Rydr Go"];
+  const targeted = (await match("quick",[],false,"a")).candidates;
+  assert.deepEqual(targeted.map(c=>c.driverId),["a"]);
+  assert.equal(stored.favoriteDriverId,"a");
+  assert.deepEqual(targeted[0].driver.approximateLocation,{lat:33.75,lng:-84.39});
+  assert.equal(targeted[0].pickupEstimate.distanceMiles,undefined);
+  await assert.rejects(match("quick",[],false,"b"));
+  await assert.rejects(match("manual",[],false,"a"));
+  records["favoriteDriverPreferences/a"] = {enabled:false};
+  await assert.rejects(match("quick",[],false,"a"));
   times = [200,90,601,120];
   assert.deepEqual((await match("quick",["d"])).candidates.map(c=>c.driverId),["b"]);
   assert.deepEqual(stored.candidateIds,["b"]);
   assert.equal((await match(undefined)).candidates.length,4);
+  times = [70,80,90,100];
+  const trip = {status:"inProgress", rideStartedAt:true, driverLocation:{lat:33.751,lng:-84.39,updatedAt:{toMillis:()=>Date.now()}},
+    dropoffCoordinate:{lat:33.752,lng:-84.39}};
+  assignments.d = assignments.c = [trip];
+  assignments.b = [{status:"arrivedAtPickup"}];
+  const first = (await match("quick")).candidates[0];
+  assert.equal(first.driverId,"d");
+  assert.equal(first.finishingRide,true);
+  assert.equal(first.pickupEstimate.durationSeconds,210);
+  assert.deepEqual(first.driver.approximateLocation,{lat:33.75,lng:-84.39});
+  assert.equal((await match("quick",["d"],true)).candidates[0].driverId,"a");
+  assert.equal((await match("quick",["d","a"],true)).candidates[0].driverId,"c");
+  assert.deepEqual((await match("manual")).candidates.map(c=>c.driverId),["a","c","d"]);
+  const { pairRef } = require("../src/services/ridePairSafety");
+  records["ridePairBlocks/"+pairRef(db,"d","rider").id] = {needsReview:false};
+  assert.deepEqual((await match("manual")).candidates.map(c=>c.driverId),["a","c"]);
+  assert.equal((await match("quick")).candidates[0].driverId,"c");
+  records["driverRatingDecisions/c"] = {rideId:"past"};
+  assert.deepEqual((await match("manual")).candidates.map(c=>c.driverId),["a"]);
 });

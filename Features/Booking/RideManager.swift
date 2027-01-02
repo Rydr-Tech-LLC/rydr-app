@@ -8,6 +8,7 @@ import SwiftUI
 import MapKit
 import CoreLocation
 import FirebaseAuth
+import FirebaseAppCheck
 import FirebaseFirestore
 import AVFoundation
 
@@ -37,6 +38,7 @@ struct Driver: Identifiable, Equatable {
     var pickupDurationSeconds: Double? = nil
     var pickupDistanceMiles: Double? = nil
     var pickupEstimateAt: Date? = nil
+    var finishingRide = false
 
     static func == (lhs: Driver, rhs: Driver) -> Bool { lhs.id == rhs.id }
 }
@@ -334,6 +336,11 @@ struct RideLifecycleSnapshot {
     let backendDurationMinutes: Double?
     let proratedCancellationChargeCents: Int?
     let proratedCancellationDistanceMiles: Double?
+    var queueDelayed = false
+    var queueReleased = false
+    var queued = false
+    var queueSeconds: Int? = nil
+    var promotedSeconds: Int? = nil
     var stopChange: RideStopChange? = nil
     var stopCoordinate: CLLocationCoordinate2D? = nil
 }
@@ -352,6 +359,8 @@ struct RideRecoverySnapshot {
     let dropoffCoordinate: CLLocationCoordinate2D
     let driverCoordinate: CLLocationCoordinate2D
     let waitChargePerMinute: Double
+    var bookingMode: RideBookingMode = .manual
+    var favoriteOnly = false
 }
 
 enum RideRequestError: LocalizedError {
@@ -382,7 +391,7 @@ protocol RideService: AnyObject, Sendable {
         dropoffCoordinate: CLLocationCoordinate2D?,
         estimatedDistanceMiles: Double?,
         riderPreferences: RiderRidePreferences?,
-        mode: RideBookingMode, excludedDriverIds: Set<String>
+        mode: RideBookingMode, excludedDriverIds: Set<String>, preferAvailable: Bool, favoriteID: String?
     ) async throws -> [Driver]
     func requestRide(
         driverId: String,
@@ -397,7 +406,7 @@ protocol RideService: AnyObject, Sendable {
         replacementForRideId: String?,
         riderPreferences: RiderRidePreferences?,
         riderVerified: Bool,
-        candidateDriverIds: [String]
+        favoriteOnly: Bool, candidateDriverIds: [String]
     ) async throws -> String // returns rideId
     func awaitDriverDecision(rideId: String) async throws -> DriverDecision
     func refreshRideDispatch(rideId: String) async throws -> RideDispatchRefresh
@@ -429,6 +438,9 @@ final class RideManager: ObservableObject {
 
     @Published var state: State = .idle
     @Published private(set) var bookingMode: RideBookingMode = .manual
+    @Published private(set) var favoriteID: String?
+    @Published private(set) var favoriteName: String?
+    @Published var favoriteOnly = false
     var isQuickMatch: Bool { bookingMode == .quick }
     @Published private(set) var quickMatchMessage = ""
     private var excludedDriverIds = Set<String>()
@@ -514,6 +526,10 @@ final class RideManager: ObservableObject {
     @Published var pickupCoordinate: CLLocationCoordinate2D?
     @Published var dropoffCoordinate: CLLocationCoordinate2D?
     @Published var pickupEtaSecondsRemaining: Int = 0
+    @Published private(set) var queueDelayed = false
+    @Published private(set) var awaitingDropoff = false
+    @Published private(set) var waitingForDriverLocation = false
+    var hidePickupTracking: Bool { awaitingDropoff || waitingForDriverLocation }
     @Published private(set) var pickupETAAvailable = false
     private var pickupDirections: MKDirections?
     private var pickupETADestination: CLLocation?
@@ -652,11 +668,20 @@ final class RideManager: ObservableObject {
         stopCoordinate: CLLocationCoordinate2D? = nil,
         mode: RideBookingMode = .manual,
         excluding: Set<String> = [],
-        approvedFare: Int? = nil
+        approvedFare: Int? = nil, preferAvailable: Bool = false,
+        favoriteID: String? = nil, favoriteName: String? = nil
     ) {
+        let replacing = self.favoriteName
+        favoriteOnly = favoriteOnly && favoriteID != nil && self.favoriteID == favoriteID
+        self.favoriteID = favoriteID
+        self.favoriteName = favoriteName
         bookingMode = mode
         excludedDriverIds = excluding
-        quickMatchMessage = approvedFare == nil ? "Finding your driver…" : "Finding another driver…"
+        quickMatchMessage = excluding.isEmpty ? "Finding your driver…" : "Finding another driver…"
+        if let favoriteName { quickMatchMessage = "Checking availability for \(favoriteName)…" }
+        else if let replacing, approvedFare != nil {
+            quickMatchMessage = "\(replacing) is unavailable for this trip. Finding another nearby driver…"
+        }
         cachedStopName = stop
         cachedStopCoordinate = stopCoordinate
         rideService.setRequestedStop(name: stop, coordinate: stopCoordinate)
@@ -708,12 +733,12 @@ final class RideManager: ObservableObject {
                     dropoffCoordinate: effectiveDropoffCoordinate,
                     estimatedDistanceMiles: estimate.distanceMiles,
                     riderPreferences: preferences,
-                    mode: mode, excludedDriverIds: excluding
+                    mode: mode, excludedDriverIds: excluding, preferAvailable: preferAvailable, favoriteID: favoriteID
                 )
 
                 guard !Task.isCancelled else { return }
 
-                let eligibleDrivers = drivers
+                let eligibleDrivers = drivers.filter { favoriteID == nil || $0.id == favoriteID }
                 let previewDrivers = Array(eligibleDrivers.prefix(3))
                 self.driverSearchTargetCount = self.isQuickMatch ? 1 : 3
                 if eligibleDrivers.isEmpty {
@@ -761,7 +786,7 @@ final class RideManager: ObservableObject {
                 self.driverSearchCompletedCount = 0
                 self.isLoadingDrivers = false
                 self.quickMatchMessage = "Unable to find a match."
-                self.rideRequestErrorMessage = error.localizedDescription
+                self.rideRequestErrorMessage = favoriteName.map { "\($0) is unavailable for this trip. Try again or choose Quick Match." } ?? error.localizedDescription
             }
         }
     }
@@ -774,7 +799,23 @@ final class RideManager: ObservableObject {
         state = .idle
     }
 
-    func retryDriverSearch(approvedFare: Int? = nil) {
+    func findNewDriver(skipping driver: Driver) {
+        guard state == .selecting, isQuickMatch, !isLoadingDrivers, availableDrivers.first?.id == driver.id else { return }
+        excludedDriverIds.insert(driver.id)
+        retryDriverSearch(preferAvailable: driver.finishingRide)
+    }
+
+    func searchWithoutFavorite() {
+        if let favoriteID { excludedDriverIds.insert(favoriteID) }
+        retryDriverSearch()
+    }
+
+    func restartDriverSearch() {
+        excludedDriverIds.removeAll()
+        retryDriverSearch(retryFavorite: true)
+    }
+
+    func retryDriverSearch(approvedFare: Int? = nil, preferAvailable: Bool = false, retryFavorite: Bool = false) {
         requestDrivers(
             pickup: cachedPickup, dropoff: cachedDropoff, rideType: cachedRideType,
             near: cachedPickupCoordinate ?? liveDriverCoordinate,
@@ -782,7 +823,8 @@ final class RideManager: ObservableObject {
             estimate: cachedEstimate, riderVerified: cachedRiderVerified,
             stop: cachedStopName, stopCoordinate: cachedStopCoordinate,
             mode: bookingMode, excluding: excludedDriverIds,
-            approvedFare: approvedFare
+            approvedFare: approvedFare, preferAvailable: preferAvailable,
+            favoriteID: retryFavorite ? favoriteID : nil, favoriteName: retryFavorite ? favoriteName : nil
         )
     }
 
@@ -829,7 +871,7 @@ final class RideManager: ObservableObject {
                     replacementForRideId: self.replacementForRideId,
                     riderPreferences: cachedRidePreferences,
                     riderVerified: cachedRiderVerified,
-                    candidateDriverIds: availableDrivers.map(\.id)
+                    favoriteOnly: favoriteOnly, candidateDriverIds: availableDrivers.map(\.id)
                 )
                 self.currentServiceRideId = rideId
                 self.persistPendingRideSnapshot()
@@ -876,6 +918,9 @@ final class RideManager: ObservableObject {
             status: .enRouteToPickup,
             fare: fareAfterPromo
         )
+        queueDelayed = false
+        waitingForDriverLocation = favoriteID == driver.id && !driver.finishingRide
+        awaitingDropoff = driver.finishingRide
         liveDriverCoordinate = start
         pickupEtaSecondsRemaining = estimatedPickupEtaSeconds(from: start, to: pickup)
         destinationEtaSecondsRemaining = max(60, Int((cachedEstimate.durationMinutes * 0.6 * 60).rounded()))
@@ -944,8 +989,12 @@ final class RideManager: ObservableObject {
         defer { recoveringRideId = nil }
         do {
             let recovered = try await rideService.recoverRide(rideId: rideId)
-            bookingMode = .manual
+            bookingMode = recovered.bookingMode
+            favoriteOnly = recovered.favoriteOnly
+            favoriteID = recovered.favoriteOnly ? recovered.driver.id : nil
+            favoriteName = recovered.favoriteOnly ? recovered.driver.name : nil
             excludedDriverIds = []
+            confirmedPaymentMethodId = nil
             currentServiceRideId = recovered.rideId
             cachedPickup = recovered.pickup
             cachedDropoff = recovered.dropoff
@@ -955,6 +1004,8 @@ final class RideManager: ObservableObject {
             cachedDropoffCoordinate = recovered.dropoffCoordinate
             pickupCoordinate = recovered.pickupCoordinate
             dropoffCoordinate = recovered.dropoffCoordinate
+            waitingForDriverLocation = false
+            awaitingDropoff = recovered.driver.finishingRide
             liveDriverCoordinate = recovered.driverCoordinate
             selectedDriver = recovered.driver
             currentBaseFare = recovered.fare
@@ -1046,6 +1097,7 @@ final class RideManager: ObservableObject {
         observePaymentStatus(rideId: backendRideId)
         lastCompletedDriverId = ride.driver.id
         history.insert(receipt, at: 0)
+        awaitingDropoff = false
         currentRide = nil
         currentServiceRideId = nil
         currentAppliedRydrBankCode = nil
@@ -1105,6 +1157,7 @@ final class RideManager: ObservableObject {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(try await AppCheck.appCheck().token(forcingRefresh: false).token, forHTTPHeaderField: "X-Firebase-AppCheck")
         request.httpBody = try JSONSerialization.data(withJSONObject: payload)
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
@@ -1121,6 +1174,7 @@ final class RideManager: ObservableObject {
         rideLifecycleTask?.cancel()
         pickupWaitCountdownTask?.cancel()
         let chatContext = activeRideChatContext
+        awaitingDropoff = false
         currentRide = nil
         selectedDriver = nil
         currentServiceRideId = nil
@@ -1138,6 +1192,12 @@ final class RideManager: ObservableObject {
         from driverCoordinate: CLLocationCoordinate2D,
         to pickupCoordinate: CLLocationCoordinate2D
     ) -> Int {
+        if hidePickupTracking {
+            pickupETAGeneration = UUID()
+            pickupDirections?.cancel()
+            pickupETAAvailable = currentRide?.driver.pickupDurationSeconds != nil
+            return Int(currentRide?.driver.pickupDurationSeconds ?? 0)
+        }
         let origin = CLLocation(latitude: driverCoordinate.latitude, longitude: driverCoordinate.longitude)
         let destination = CLLocation(latitude: pickupCoordinate.latitude, longitude: pickupCoordinate.longitude)
         if origin.distance(from: destination) <= 20 { pickupETAAvailable = true; return 0 }
@@ -1228,6 +1288,7 @@ final class RideManager: ObservableObject {
 
         let cancelledServiceRideId = currentServiceRideId
         replacementForRideId = mode == .findAnotherDriver ? cancelledServiceRideId : nil
+        awaitingDropoff = false
         currentRide = nil
         selectedDriver = nil
         currentServiceRideId = nil
@@ -1294,6 +1355,7 @@ final class RideManager: ObservableObject {
         let chatContext = activeRideChatContext
         replacementForRideId = nil
 
+        awaitingDropoff = false
         currentRide = nil
         selectedDriver = nil
         currentServiceRideId = nil
@@ -1391,7 +1453,19 @@ final class RideManager: ObservableObject {
             currentRide?.fare = Double(outcome.finalRiderChargeCents) / 100.0
         }
 
-        if let driverCoordinate = snapshot.driverCoordinate {
+        let promoted = awaitingDropoff && !snapshot.queued
+        queueDelayed = snapshot.queueDelayed
+        awaitingDropoff = snapshot.queued
+        currentRide?.driver.finishingRide = snapshot.queued
+        if promoted {
+            waitingForDriverLocation = snapshot.driverCoordinate == nil
+            pickupETAAvailable = snapshot.promotedSeconds != nil
+            pickupEtaSecondsRemaining = snapshot.promotedSeconds ?? 0
+            pickupETARequestedAt = .distantPast
+            currentRide?.driver.pickupEstimateAt = nil
+        }
+        if !snapshot.queued, let driverCoordinate = snapshot.driverCoordinate {
+            waitingForDriverLocation = false
             liveDriverCoordinate = driverCoordinate
             if currentRide?.status == .enRouteToPickup, let pickupCoordinate {
                 pickupEtaSecondsRemaining = estimatedPickupEtaSeconds(from: driverCoordinate, to: pickupCoordinate)
@@ -1411,7 +1485,10 @@ final class RideManager: ObservableObject {
             switch status {
             case .enRouteToPickup:
                 pickupWaitCountdownTask?.cancel()
-                if let pickupCoordinate {
+                if snapshot.queued {
+                    pickupETAAvailable = snapshot.queueSeconds != nil
+                    pickupEtaSecondsRemaining = snapshot.queueSeconds ?? 0
+                } else if let pickupCoordinate, snapshot.driverCoordinate != nil {
                     pickupEtaSecondsRemaining = estimatedPickupEtaSeconds(from: liveDriverCoordinate, to: pickupCoordinate)
                 }
             case .waitingForRider:
@@ -1441,9 +1518,9 @@ final class RideManager: ObservableObject {
                 )
                 return
             case .cancelled:
-                let driverCancelled = snapshot.rawStatus == "driverCancelled"
+                let driverCancelled = snapshot.rawStatus == "driverCancelled" || snapshot.queueReleased
                 let beforePickup = previousStatus == .enRouteToPickup || previousStatus == .waitingForRider
-                if bookingMode.shouldRematch(driverCancelled: driverCancelled,
+                if !favoriteOnly, bookingMode.shouldRematch(driverCancelled: driverCancelled,
                                              beforePickup: beforePickup && snapshot.canRematch,
                                              riderCancelling: isCancellingRide),
                    let previous = currentRide?.driver {
@@ -1465,6 +1542,11 @@ final class RideManager: ObservableObject {
     private func handleUnavailableOffer() {
         let previous = selectedDriver
         handleDecline(message: "That match is no longer available. Refresh nearby drivers to get current availability and pricing.")
+        if favoriteOnly {
+            quickMatchMessage = "Request ended"
+            rideRequestErrorMessage = "\(favoriteName ?? "Your favorite driver") is unavailable. No other driver was requested."
+            return
+        }
         if isQuickMatch, !isCancellingRide, let previous {
             excludedDriverIds.insert(previous.id)
             retryDriverSearch(approvedFare: previous.quotedRiderTotalCents)
@@ -1655,6 +1737,7 @@ final class RideManager: ObservableObject {
         let acceptanceRate: Int?
         let quotedRiderTotalCents: Int?
         let quotedDriverPayoutCents: Int?
+        let finishingRide: Bool?
 
         init(_ driver: Driver) {
             id = driver.id
@@ -1672,6 +1755,7 @@ final class RideManager: ObservableObject {
             completedRideCount = driver.completedRideCount
             acceptanceRate = driver.acceptanceRate
             quotedRiderTotalCents = driver.quotedRiderTotalCents
+            finishingRide = driver.finishingRide
             quotedDriverPayoutCents = driver.quotedDriverPayoutCents
         }
 
@@ -1694,7 +1778,7 @@ final class RideManager: ObservableObject {
                 completedRideCount: completedRideCount,
                 acceptanceRate: acceptanceRate,
                 quotedRiderTotalCents: quotedRiderTotalCents,
-                quotedDriverPayoutCents: quotedDriverPayoutCents
+                quotedDriverPayoutCents: quotedDriverPayoutCents, finishingRide: finishingRide ?? false
             )
         }
     }
@@ -1703,6 +1787,9 @@ final class RideManager: ObservableObject {
         let savedAt: Date
         var quickExclusions: Set<String>? = nil
         var quickPaymentMethodId: String? = nil
+        var favoriteOnly: Bool? = nil
+        var favoriteID: String? = nil
+        var favoriteName: String? = nil
         var stopName: String? = nil
         var stopCoordinate: CoordinateSnapshot? = nil
         let serviceRideId: String?
@@ -1731,6 +1818,9 @@ final class RideManager: ObservableObject {
         let savedAt: Date
         var quickExclusions: Set<String>? = nil
         var quickPaymentMethodId: String? = nil
+        var favoriteOnly: Bool? = nil
+        var favoriteID: String? = nil
+        var favoriteName: String? = nil
         var stopName: String? = nil
         var stopCoordinate: CoordinateSnapshot? = nil
         let serviceRideId: String
@@ -1753,6 +1843,7 @@ final class RideManager: ObservableObject {
             savedAt: Date(),
             quickExclusions: isQuickMatch ? excludedDriverIds : nil,
             quickPaymentMethodId: isQuickMatch ? confirmedPaymentMethodId : nil,
+            favoriteOnly: favoriteOnly, favoriteID: favoriteID, favoriteName: favoriteName,
             stopName: cachedStopName,
             stopCoordinate: cachedStopCoordinate.map(CoordinateSnapshot.init),
             serviceRideId: serviceRideId,
@@ -1793,6 +1884,9 @@ final class RideManager: ObservableObject {
         bookingMode = snapshot.quickExclusions == nil ? .manual : .quick
         excludedDriverIds = snapshot.quickExclusions ?? []
         confirmedPaymentMethodId = snapshot.quickPaymentMethodId
+        favoriteOnly = snapshot.favoriteOnly ?? false
+        favoriteID = snapshot.favoriteID
+        favoriteName = snapshot.favoriteName
         cachedStopName = snapshot.stopName
         cachedStopCoordinate = snapshot.stopCoordinate?.coordinate
         cachedPickup = snapshot.pickup
@@ -1814,6 +1908,7 @@ final class RideManager: ObservableObject {
             savedAt: Date(),
             quickExclusions: isQuickMatch ? excludedDriverIds : nil,
             quickPaymentMethodId: isQuickMatch ? confirmedPaymentMethodId : nil,
+            favoriteOnly: favoriteOnly, favoriteID: favoriteID, favoriteName: favoriteName,
             stopName: cachedStopName,
             stopCoordinate: cachedStopCoordinate.map(CoordinateSnapshot.init),
             serviceRideId: currentServiceRideId,
@@ -1858,6 +1953,7 @@ final class RideManager: ObservableObject {
         }
 
         var driver = snapshot.driver.driver
+        awaitingDropoff = driver.finishingRide
         driver.coordinate = snapshot.liveDriverCoordinate.coordinate
         currentRide = Ride(
             pickup: snapshot.pickup,
@@ -1872,6 +1968,9 @@ final class RideManager: ObservableObject {
         bookingMode = snapshot.quickExclusions == nil ? .manual : .quick
         excludedDriverIds = snapshot.quickExclusions ?? []
         confirmedPaymentMethodId = snapshot.quickPaymentMethodId
+        favoriteOnly = snapshot.favoriteOnly ?? false
+        favoriteID = snapshot.favoriteID
+        favoriteName = snapshot.favoriteName
         cachedStopName = snapshot.stopName
         cachedStopCoordinate = snapshot.stopCoordinate?.coordinate
         cachedPickup = snapshot.pickup

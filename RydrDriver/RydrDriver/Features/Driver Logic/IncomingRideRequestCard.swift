@@ -30,9 +30,9 @@ struct IncomingRideRequestCard: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Incoming \(request.rideType)")
+                    Text(request.queueMiles == nil ? "Incoming \(request.rideType)" : "Next ride · \(request.rideType)")
                         .font(.title3.weight(.heavy))
-                    Text("New ride request")
+                    Text(request.queueMiles.map { String(format: "%.1f mi from drop-off", $0) } ?? "New ride request")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -49,21 +49,37 @@ struct IncomingRideRequestCard: View {
                 )
             }
 
-            RideRequestMapPreview(
-                driver: driverCoordinate,
-                pickup: request.pickupCoordinate,
-                dropoff: request.dropoffCoordinate
-            )
+            if request.favoriteRequest {
+                Label("Returning Rider · \(request.riderName) saved you as a favorite", systemImage: "heart.fill")
+                    .font(.subheadline.bold()).foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if request.queueMiles != nil {
+                HStack {
+                    Text(upfrontFare.map { String(format: "$%.2f", $0) } ?? "Estimate unavailable").font(.title2.bold())
+                    Spacer()
+                    if let trip = tripLeg ?? fallbackTripLeg {
+                        Text(String(format: "%.1f mi · %.0f min", trip.distanceMiles, trip.durationMinutes))
+                    }
+                }
+                Text("\(request.pickup) → \(request.dropoff)").font(.caption).lineLimit(2)
+            } else {
+                RideRequestMapPreview(
+                    driver: driverCoordinate,
+                    pickup: request.pickupCoordinate,
+                    dropoff: request.dropoffCoordinate
+                )
 
-            UpfrontFareHero(fare: upfrontFare)
+                UpfrontFareHero(fare: upfrontFare)
 
-            RideRequestRouteDetails(
-                pickupAddress: request.pickup,
-                dropoffAddress: request.dropoff,
-                pickupEstimate: pickupLeg,
-                dropoffEstimate: tripLeg ?? fallbackTripLeg
-            )
+                RideRequestRouteDetails(
+                    pickupAddress: request.pickup,
+                    dropoffAddress: request.dropoff,
+                    pickupEstimate: pickupLeg,
+                    dropoffEstimate: tripLeg ?? fallbackTripLeg
+                )
 
+            }
             if let responseError {
                 Label(responseError, systemImage: "exclamationmark.triangle.fill")
                     .font(.subheadline)
@@ -98,7 +114,7 @@ struct IncomingRideRequestCard: View {
                             ProgressView()
                                 .tint(.white)
                         }
-                        Text(isResponding ? "Accepting" : "Accept")
+                        Text(isResponding ? "Accepting" : (request.queueMiles == nil ? "Accept" : "Add to queue"))
                         Image(systemName: "arrow.right")
                     }
                     .frame(maxWidth: .infinity)
@@ -109,8 +125,8 @@ struct IncomingRideRequestCard: View {
                 .foregroundStyle(.white)
                 .shadow(color: Color.red.opacity(0.26), radius: 14, y: 8)
                 .disabled(isResponding || secondsRemaining == 0)
-                .accessibilityLabel(isResponding ? "Accepting ride request" : "Accept ride request")
-                .accessibilityHint("Accepts this ride and opens the active ride flow.")
+                .accessibilityLabel(isResponding ? "Accepting ride request" : (request.queueMiles == nil ? "Accept ride request" : "Add to queue"))
+                .accessibilityHint(request.queueMiles == nil ? "Accepts this ride and opens the active ride flow." : "Keeps the current trip active until drop-off.")
             }
         }
         .padding(18)

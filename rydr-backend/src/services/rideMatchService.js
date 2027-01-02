@@ -1,3 +1,5 @@
+const safety = require("./ridePairSafety");
+const { assignments, queueEstimate } = require("./queueEligibility");
 const { filterLiveBetaCandidates } = require("../../firebase/functions/src/services/liveBetaAccessPolicy");
 const { requireExecutiveEnabled } = require("./premiumPlatformService");
 const { admin, getFirestore } = require("../config/firebase");
@@ -75,9 +77,10 @@ async function scheduledPickupCoordinate({ db, lock }) {
   return snapshot.exists ? coordinate(snapshot.data().pickupCoordinate, "scheduledPickupCoordinate") : null;
 }
 
-async function driverCanFinishBeforeScheduledPickup({ candidate, db, pickup, dropoff, tripDurationSeconds, routeProvider, nowMillis }) {
-  const locks = await db.collection("drivers").doc(candidate.id).collection("scheduledRideLocks")
-    .where("status", "==", "active").limit(10).get();
+async function driverCanFinishBeforeScheduledPickup({ candidate, db, pickup, dropoff, tripDurationSeconds, routeProvider, nowMillis, tx }) {
+  const lockQuery = db.collection("drivers").doc(candidate.id).collection("scheduledRideLocks")
+    .where("status", "==", "active").limit(10);
+  const locks = await (tx ? tx.get(lockQuery) : lockQuery.get());
   const upcoming = (locks.docs || [])
     .map((doc) => ({ id: doc.id, ...doc.data() }))
     .map((lock) => ({ lock, pickupMillis: timestampMillis(lock.scheduledPickupAt) }))
@@ -89,11 +92,11 @@ async function driverCanFinishBeforeScheduledPickup({ candidate, db, pickup, dro
     const protectedPickup = await scheduledPickupCoordinate({ db, lock: upcoming.lock });
     if (!protectedPickup) return false;
     const [toRider, toScheduledPickup] = await Promise.all([
-      routeProvider({ origin: candidate.location, destination: pickup, departureDate: new Date(nowMillis).toISOString() }),
+      candidate.queueEstimate ? { route: candidate.queueEstimate } : routeProvider({ origin: candidate.location, destination: pickup, departureDate: new Date(nowMillis).toISOString() }),
       routeProvider({
         origin: dropoff,
         destination: protectedPickup,
-        departureDate: new Date(nowMillis + Number(tripDurationSeconds || 0) * 1000).toISOString()
+        departureDate: new Date(nowMillis + ((candidate.queueEstimate?.durationSeconds || 0) + Number(tripDurationSeconds || 0)) * 1000).toISOString()
       })
     ]);
     const requiredSeconds = Number(toRider.route?.durationSeconds || 0)
@@ -146,7 +149,11 @@ function quickMatchCandidate(candidates) {
 
 function closestDrivers(candidates) {
   const seconds = c => c.pickupEstimate?.durationSeconds ?? Infinity;
-  return [...candidates].sort((a, b) => seconds(a) - seconds(b)).slice(0, 3);
+  const sorted = [...candidates].sort((a, b) => seconds(a) - seconds(b));
+  const top = sorted.slice(0, 3);
+  const available = sorted.find(c => !c.finishingRide);
+  if (available && !top.includes(available)) top[2] = available;
+  return top;
 }
 
 async function createRideMatchSession({ riderId, payload, db = getFirestore(), routeProvider = getDirections, now = admin.firestore.Timestamp.now() }) {
@@ -170,8 +177,16 @@ async function createRideMatchSession({ riderId, payload, db = getFirestore(), r
   const manual = payload.matchMode === "manual";
   const excluded = new Set(quick && Array.isArray(payload.excludedDriverIds)
     ? payload.excludedDriverIds.filter(id => typeof id === "string") : []);
-  const snapshot = await db.collection("publicDriverProfiles").where("isOnline", "==", true).limit(200).get();
-  const publicSnapshots = (snapshot.docs ?? []).filter(doc => !excluded.has(doc.id));
+  const favoriteId = payload.favoriteDriverId ?? null;
+  if (favoriteId !== null && (!quick || !await require("./favoriteDriverService").canTarget(db, riderId, favoriteId))) {
+    throw error("This favorite is unavailable.", 409);
+  }
+  const snapshot = favoriteId
+    ? { docs: [await db.collection("publicDriverProfiles").doc(favoriteId).get()].filter(doc => doc.exists && doc.data().isOnline) }
+    : await db.collection("publicDriverProfiles").where("isOnline", "==", true).limit(200).get();
+  const pool = (snapshot.docs ?? []).filter(doc => !excluded.has(doc.id));
+  const allowed = new Set(await safety.allowedIds(db, riderId, pool.map(doc => doc.id)));
+  const publicSnapshots = pool.filter(doc => allowed.has(doc.id));
   const canonicalSnapshots = publicSnapshots.length > 0
     ? await db.getAll(...publicSnapshots.map((doc) => db.collection("drivers").doc(doc.id)))
     : [];
@@ -210,12 +225,23 @@ async function createRideMatchSession({ riderId, payload, db = getFirestore(), r
           }
         };
       }),
+    reserveAvailable: manual || (quick && payload.preferAvailable === true),
     requireOnline: true
   }));
   if (eligible.length === 0) throw error("No nearby drivers are available", 409);
 
+  const screened = (await Promise.all(eligible.map(async candidate => {
+    if (candidate.profile.stopRequestsAfterRide || await safety.pendingRating(db, candidate.id)) return null;
+    const docs = await assignments(db, candidate.id);
+    if (!docs.length) return candidate;
+    if (docs.length !== 1 || docs[0].data().driverQueueStatus === "queued") return null;
+    const estimate = await queueEstimate(docs[0].data(), pickup, routeProvider, now.toMillis());
+    return estimate ? { ...candidate, queueEstimate: estimate } : null;
+  }))).filter(Boolean);
+
+  if (!screened.length) throw error("No nearby drivers are available", 409);
   const onTimeEligible = await protectScheduledCommitments({
-    candidates: eligible,
+    candidates: screened,
     db,
     pickup,
     dropoff,
@@ -236,13 +262,16 @@ async function createRideMatchSession({ riderId, payload, db = getFirestore(), r
       driverRatePerMileCents: rates.perMileCents,
       driverRatePerMinuteCents: rates.perMinuteCents
     });
+    const estimate = candidate.queueEstimate ?? (quick || manual || index < 3 ? await pickupEstimate({ candidate, pickup, routeProvider, nowMillis: now.toMillis() }) : null);
+    if (favoriteId && (!estimate || estimate.distanceMiles > 10 || !(statusById.get(candidate.id)?.selectedRideTypes || []).includes(rideType))) return null;
     return {
       driverId: candidate.id,
       matchScore: candidate.matchScore,
       matchReasons: candidate.matchReasons,
       preferenceMatch: candidate.preferenceMatch,
-      pickupEstimate: quick || manual || index < 3 ? await pickupEstimate({ candidate, pickup, routeProvider, nowMillis: now.toMillis() }) : null,
-      driver: publicDriverProjection(candidate.profile, candidate.location),
+      finishingRide: Boolean(candidate.queueEstimate),
+      pickupEstimate: favoriteId ? {durationSeconds: estimate.durationSeconds, calculatedAtMillis: estimate.calculatedAtMillis} : estimate,
+      driver: publicDriverProjection(candidate.profile, candidate.queueEstimate || favoriteId ? pickup : candidate.location),
       quoteFingerprint: quoteFingerprint({ riderId, driverId: candidate.id, rideType, pickup, dropoff, stop, route, rates }),
       rates,
       estimatedRiderTotalCents: outcome.finalRiderChargeCents,
@@ -251,7 +280,8 @@ async function createRideMatchSession({ riderId, payload, db = getFirestore(), r
   }))).filter(Boolean);
   if (candidates.length === 0) throw error("No nearby drivers with a current rate card are available", 409);
   if (quick) {
-    const chosen = quickMatchCandidate(candidates);
+    const immediate = candidates.filter(c => !c.finishingRide);
+    const chosen = (payload.preferAvailable === true && quickMatchCandidate(immediate)) || quickMatchCandidate(candidates);
     if (!chosen) throw error("Pickup times are unavailable. Try again or choose your driver.", 409);
     // Never dispatch another price under the original driver's authorization.
     candidates = [chosen];
@@ -263,6 +293,7 @@ async function createRideMatchSession({ riderId, payload, db = getFirestore(), r
   const expiresAt = admin.firestore.Timestamp.fromMillis(now.toMillis() + MATCH_SESSION_TTL_MS);
   await sessionRef.create({
     matchMode,
+    favoriteDriverId: favoriteId,
     riderId,
     rideType,
     stop: stopName,

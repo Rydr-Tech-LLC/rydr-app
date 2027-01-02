@@ -1,3 +1,4 @@
+const safety = require("./ridePairSafety");
 const { admin, getFirestore } = require("../config/firebase");
 
 function error(message, statusCode) {
@@ -54,7 +55,8 @@ async function submitRideRating({ rideId, actorUid, payload, db = getFirestore()
   const feedback = cleanText(payload?.feedback, 2000);
   const compliments = cleanCompliments(payload?.compliments);
   const favoriteDriver = payload?.favoriteDriver === true;
-  if (rating == null && !feedback && compliments.length === 0 && !favoriteDriver) throw error("Rating feedback is empty", 400);
+  const skip = payload?.skip === true;
+  if (!skip && rating == null && !feedback && compliments.length === 0 && !favoriteDriver) throw error("Rating feedback is empty", 400);
 
   const rideRef = db.collection("rides").doc(rideId);
   return db.runTransaction(async (tx) => {
@@ -65,6 +67,12 @@ async function submitRideRating({ rideId, actorUid, payload, db = getFirestore()
 
     const actorRole = actorUid === ride.riderId ? "rider" : actorUid === ride.driverId ? "driver" : null;
     if (!actorRole) throw error("Only ride participants may submit a rating", 403);
+    const decision = actorRole === "driver" ? await safety.pendingRating(db, actorUid, tx) : null;
+    if (skip) {
+      if (actorRole !== "driver" || rating != null || feedback || compliments.length || favoriteDriver) throw error("Invalid skip request", 400);
+      if (decision === rideId) tx.set(safety.decisionRef(db, actorUid), { rideId: null });
+      return { skipped: true };
+    }
     const subjectRole = actorRole === "rider" ? "driver" : "rider";
     const subjectUid = subjectRole === "driver" ? ride.driverId : ride.riderId;
     if (!subjectUid) throw error("Ride participant is missing", 409);
@@ -77,6 +85,17 @@ async function submitRideRating({ rideId, actorUid, payload, db = getFirestore()
     const existing = existingSnap.exists ? existingSnap.data() : {};
     const previousRating = normalizeRating(existing.rating);
     const now = admin.firestore.Timestamp.now();
+    const low = value => value != null && value <= 3;
+    // Never clear a safety block on edits, feedback-only submissions or retries.
+    const { changeFavorite } = require("./favoriteDriverService");
+    const unsafe = low(rating) || low(previousRating);
+    const saveFavorite = actorRole === "rider" && favoriteDriver && !unsafe
+      && !(await safety.blocked(db, ride.riderId, ride.driverId, tx));
+    if (saveFavorite || unsafe) await changeFavorite(db, tx, ride.riderId, ride.driverId, saveFavorite);
+    if (unsafe) {
+      tx.set(safety.pairRef(db, ride.riderId, ride.driverId), safety.blockFields(ride.riderId, ride.driverId));
+    }
+    if (decision === rideId) tx.set(safety.decisionRef(db, actorUid), { rideId: null });
     const record = {
       rideId,
       riderId: ride.riderId,
@@ -88,7 +107,7 @@ async function submitRideRating({ rideId, actorUid, payload, db = getFirestore()
       rating,
       feedback,
       compliments: subjectRole === "driver" ? compliments : [],
-      favoriteDriver: subjectRole === "driver" && favoriteDriver,
+      // Favorites belong only in the private list. Drivers can query rating records.
       source: "rydr_backend",
       updatedAt: now,
       ...(existingSnap.exists ? {} : { createdAt: now })

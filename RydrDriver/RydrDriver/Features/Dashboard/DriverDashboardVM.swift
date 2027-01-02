@@ -25,7 +25,9 @@ final class DriverDashboardVM: NSObject, ObservableObject, CLLocationManagerDele
     @Published var isUpdatingRequestPreference = false
     @Published var isOnline: Bool = false
     @Published var showMenu: Bool = false
-    @Published var earningsToday: Decimal = 0
+    var earningsToday: Decimal { earningsSummary.todayEarnings }
+    private var earningsDay: Date?
+    private var earningsRequestID = UUID()
     // Real Earnings Hub data, computed from completed `rides` / `rideRequests`
     // documents via DriverEarningsService — replaces all previously hardcoded
     // weekly/monthly/acceptance/completion/recent-trip values.
@@ -72,7 +74,13 @@ final class DriverDashboardVM: NSObject, ObservableObject, CLLocationManagerDele
     @Published var activeRide: DriverActiveRide?
     @Published var activeRideActionError: String?
     @Published var isUpdatingActiveRide: Bool = false
-    @Published var completedRideForRating: DriverActiveRide?
+    @Published private(set) var completedRideForRating: DriverActiveRide?
+    @Published private(set) var advancingQueue = false
+    @Published private(set) var ratingSaving = false
+    @Published private(set) var ratingError: String?
+    private var ratingListener: ListenerRegistration?
+    private var resolvedRatingID: String?
+    private var completingRideID: String?
     @Published var statusMessage: String = "Ready to receive standard Rydr requests."
     @Published var profilePhotoURL: String?
     @Published var pendingProfilePhotoURL: String?
@@ -282,6 +290,7 @@ final class DriverDashboardVM: NSObject, ObservableObject, CLLocationManagerDele
         requestListener?.remove()
         mapRequestBlipListener?.remove()
         scheduledMapOpportunityListener?.remove()
+        ratingListener?.remove()
         activeRideListener?.remove()
         activeRideDocumentListener?.remove()
         activeRideRecoveryTimer?.invalidate()
@@ -307,6 +316,7 @@ final class DriverDashboardVM: NSObject, ObservableObject, CLLocationManagerDele
         loadBackendRateCard()
         startMapRequestBlipListener()
         startScheduledMapOpportunityListener()
+        observePendingRating()
         startActiveRideListener()
         startNotificationListeners()
         publishDriverProfile()
@@ -806,6 +816,7 @@ final class DriverDashboardVM: NSObject, ObservableObject, CLLocationManagerDele
             statusMessage = "This ride offer expired. Looking for your next request."
             return
         }
+        guard canPresentAssignedRequest(request) else { return }
         guard let uid = RydrWorkspace.auth.currentUser?.uid else {
             requestErrors[request.id] = "Sign in again to accept this ride."
             return
@@ -946,47 +957,91 @@ final class DriverDashboardVM: NSObject, ObservableObject, CLLocationManagerDele
         }
     }
 
+    private func observePendingRating() {
+        guard let uid = RydrWorkspace.auth.currentUser?.uid else { return }
+        ratingListener?.remove()
+        ratingListener = db.collection("driverRatingDecisions").document(uid)
+            .addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, error in
+                guard let snapshot, !snapshot.metadata.isFromCache else { return }
+                let data = snapshot.data() ?? [:]
+                DispatchQueue.main.async {
+                    guard let self, RydrWorkspace.auth.currentUser?.uid == uid else { return }
+                    if let id = data["rideId"] as? String {
+                        self.presentRating(DriverActiveRide(id: id, data: data))
+                    } else if let ride = self.completedRideForRating, !self.ratingSaving {
+                        self.finishRating(ride.id)
+                    }
+                }
+            }
+    }
+
+    private func presentRating(_ ride: DriverActiveRide) {
+        guard resolvedRatingID != ride.id, completedRideForRating?.id != ride.id else { return }
+        ratingError = nil
+        completedRideForRating = ride
+        rideObservation.markTerminal(ride.id)
+        if activeRide?.id == ride.id { setActiveRide(nil) }
+        pendingRequests = []
+        isSearchingForRides = false
+        statusMessage = "Ride completed."
+        updateDriverPresence(online: isOnline)
+    }
+
     func completeActiveRide() {
-        guard let ride = activeRide else { return }
-        guard !isUpdatingActiveRide else { return }
+        guard let ride = activeRide, !isUpdatingActiveRide, completedRideForRating == nil else { return }
         activeRideActionError = nil
         isUpdatingActiveRide = true
-
-        Task { [weak self] in
+        completingRideID = ride.id
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.completingRideID = nil; self.isUpdatingActiveRide = false }
             do {
-                try await self?.publishActionLocation(rideId: ride.id)
+                try await self.publishActionLocation(rideId: ride.id)
                 let response = try await RydrBackendService.transitionRide(rideId: ride.id, action: "complete")
-                var completedRide = ride
-                completedRide.finalDriverPayout = response.outcome.map { Double($0.driverPayoutCents) / 100.0 }
-                await MainActor.run {
-                    self?.isUpdatingActiveRide = false; self?.completedRideForRating = completedRide; self?.setActiveRide(nil)
-                    self?.statusMessage = "Ride completed. You are ready for the next request."; self?.promoteNextQueuedRideIfAvailable(); self?.resumeStandbyIfWaiting(); self?.updateDriverPresence(online: self?.isOnline ?? false)
+                var completed = ride
+                completed.finalDriverPayout = response.outcome.map { Double($0.driverPayoutCents) / 100.0 }
+                self.presentRating(completed)
+                self.refreshEarningsSummary()
+            } catch {
+                if self.activeRide?.id == ride.id {
+                    self.activeRideActionError = error.localizedDescription
+                    self.statusMessage = "Could not complete ride: \(error.localizedDescription)"
                 }
-            } catch { await MainActor.run { self?.isUpdatingActiveRide = false; self?.activeRideActionError = error.localizedDescription; self?.statusMessage = "Could not complete ride: \(error.localizedDescription)" } }
+            }
         }
     }
 
-    func dismissCompletedRideRating() {
+    private func finishRating(_ id: String) {
+        guard completedRideForRating?.id == id else { return }
+        resolvedRatingID = id
+        advancingQueue = activeRide == nil && !queuedRideIds.isEmpty
         completedRideForRating = nil
-        resumeStandbyIfWaiting(statusMessage: "Ride completed. You are ready for the next request.")
+        ratingError = nil
+        if activeRide == nil { promoteNextQueuedRideIfAvailable() }
+        resumeStandbyIfWaiting(statusMessage: "Ride completed.")
+        updateDriverPresence(online: isOnline)
     }
 
-    /// Loads real Earnings Hub data (weekly/monthly earnings, acceptance rate,
-    /// completion rate, recent trips) from completed rides — call when Fare
-    /// Insights is opened or pulled-to-refresh. No hardcoded fallback values.
     @MainActor
     func refreshEarningsSummary() {
+        let day = DriverEarningsDay.start(at: Date())
+        if earningsDay != day {
+            earningsDay = day
+            earningsSummary.todayEarnings = 0
+        }
         guard let uid = RydrWorkspace.auth.currentUser?.uid else { return }
+        let requestID = UUID()
+        earningsRequestID = requestID
         isLoadingEarningsSummary = true
         Task {
-            defer { isLoadingEarningsSummary = false }
-            do {
-                earningsSummary = try await DriverEarningsService.shared.fetchSummary(uid: uid)
-                earningsToday = earningsSummary.todayEarnings
-            } catch {
-                // Leave earningsSummary at its last-known value rather than
-                // silently resetting to zero on a transient network error.
+            defer {
+                if earningsRequestID == requestID { isLoadingEarningsSummary = false }
             }
+            guard let summary = try? await DriverEarningsService.shared.fetchSummary(uid: uid),
+                  earningsRequestID == requestID,
+                  RydrWorkspace.auth.currentUser?.uid == uid,
+                  DriverEarningsDay.start(at: Date()) == day else { return }
+            earningsSummary = summary
         }
     }
 
@@ -1071,26 +1126,22 @@ final class DriverDashboardVM: NSObject, ObservableObject, CLLocationManagerDele
         }
     }
 
-    func submitRiderRating(ride: DriverActiveRide, rating: Int?, feedback: String) {
-        guard RydrWorkspace.auth.currentUser != nil else { return }
+    func submitRiderRating(ride: DriverActiveRide, rating: Int?, feedback: String, skip: Bool = false) {
+        guard completedRideForRating?.id == ride.id, !ratingSaving else { return }
+        ratingSaving = true
+        ratingError = nil
         let body = RydrBackendService.RideRatingRequest(
-            rating: rating,
-            feedback: feedback.trimmingCharacters(in: .whitespacesAndNewlines),
-            compliments: [],
-            favoriteDriver: false
+            rating: rating, feedback: feedback.trimmingCharacters(in: .whitespacesAndNewlines),
+            compliments: [], favoriteDriver: false, skip: skip
         )
-        Task { [weak self] in
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.ratingSaving = false }
             do {
                 try await RydrBackendService.submitRideRating(rideId: ride.id, body: body)
-                await MainActor.run {
-                    self?.completedRideForRating = nil
-                    self?.resumeStandbyIfWaiting(statusMessage: "Thanks. Rider feedback saved.")
-                }
+                self.finishRating(ride.id)
             } catch {
-                RydrCrashReporter.record(error, context: "submit_rider_rating")
-                await MainActor.run {
-                    self?.statusMessage = "Could not save rider rating: \(error.localizedDescription)"
-                }
+                self.ratingError = "Couldn’t save your choice. Please retry. \(error.localizedDescription)"
             }
         }
     }
@@ -1148,8 +1199,12 @@ final class DriverDashboardVM: NSObject, ObservableObject, CLLocationManagerDele
     }
 
     private func promoteNextQueuedRideIfAvailable() {
-        guard RydrWorkspace.auth.currentUser != nil else { return }
-        Task { [weak self] in
+        guard completedRideForRating == nil, RydrWorkspace.auth.currentUser != nil else {
+            advancingQueue = false
+            return
+        }
+        Task { @MainActor [weak self] in
+            defer { self?.advancingQueue = false }
             do {
                 let promotion = try await RydrBackendService.promoteNextQueuedRide()
                 guard promotion.promoted, let rideId = promotion.rideId else {
@@ -1648,7 +1703,7 @@ final class DriverDashboardVM: NSObject, ObservableObject, CLLocationManagerDele
 
     private func matchesRideFilters(_ request: DriverRideRequest) -> Bool {
         guard let pickupCoordinate = request.pickupCoordinate else { return false }
-        let driverCoordinate = lastLocation?.coordinate ?? mapRegion.center
+        let driverCoordinate = activeRide?.dropoffCoordinate ?? lastLocation?.coordinate ?? mapRegion.center
         let driverLocation = CLLocation(latitude: driverCoordinate.latitude, longitude: driverCoordinate.longitude)
         let pickupLocation = CLLocation(latitude: pickupCoordinate.latitude, longitude: pickupCoordinate.longitude)
         let pickupMiles = driverLocation.distance(from: pickupLocation) / 1609.344
@@ -1696,6 +1751,11 @@ final class DriverDashboardVM: NSObject, ObservableObject, CLLocationManagerDele
     }
 
     private func canPresentAssignedRequest(_ request: DriverRideRequest) -> Bool {
+        guard completedRideForRating == nil, queuedRideIds.isEmpty else { return false }
+        if let activeRide {
+            guard ["inProgress", "navigatingToDropoff"].contains(activeRide.status),
+                  let miles = request.queueMiles, (0...4).contains(miles) else { return false }
+        } else if request.queueMiles != nil { return false }
         guard request.dispatchStatus == "offered" || request.dispatchStatus == "rematching" else { return false }
         if let offerExpiresAt = request.offerExpiresAt, offerExpiresAt <= Date() { return false }
         let eligible = Set(eligibleRideTypes.map(RydrRideTierCatalog.canonicalRideType))
@@ -1839,6 +1899,7 @@ final class DriverDashboardVM: NSObject, ObservableObject, CLLocationManagerDele
     private func setActiveRide(_ ride: DriverActiveRide?) {
         if let ride, !rideObservation.allows(ride.id) { return }
         activeRide = ride
+        pendingRequests = pendingRequests.filter(canPresentAssignedRequest)
         locationManager.activityType = .automotiveNavigation
         locationManager.desiredAccuracy = ride == nil ? kCLLocationAccuracyBest : kCLLocationAccuracyBestForNavigation
         locationManager.distanceFilter = ride == nil ? 10 : 2
@@ -1887,7 +1948,8 @@ final class DriverDashboardVM: NSObject, ObservableObject, CLLocationManagerDele
                         return
                     }
 
-                    self.activeRide = DriverActiveRide(id: ride.id, data: data)
+                    if status == "completed" { return }
+                    self.setActiveRide(DriverActiveRide(id: ride.id, data: data))
                 }
             }
     }
@@ -1901,6 +1963,7 @@ final class DriverDashboardVM: NSObject, ObservableObject, CLLocationManagerDele
                 self.activeRideRecoveryInFlight = false
                 guard error == nil, self.activeRide?.id == rideId, let data = snapshot?.data() else { return }
                 let status = data["status"] as? String ?? ""
+                if status == "completed", self.completingRideID == rideId { return }
                 if Self.isTerminalCancellationStatus(status) || status == "completed" {
                     let ride = DriverActiveRide(id: rideId, data: data)
                     self.rideObservation.markTerminal(rideId)
@@ -1948,7 +2011,7 @@ final class DriverDashboardVM: NSObject, ObservableObject, CLLocationManagerDele
             return
         }
 
-        isSearchingForRides = activeRide == nil && pendingRequests.isEmpty
+        isSearchingForRides = completedRideForRating == nil && activeRide == nil && queuedRideIds.isEmpty && pendingRequests.isEmpty
     }
 
     private func publishDriverProfile() {
@@ -2265,6 +2328,8 @@ enum MapZoomLevel: CaseIterable {
 }
 
 struct DriverDashboardView: View {
+    @Environment(\.scenePhase) private var earningsScenePhase
+    @State private var earningsClockChange = 0
     @EnvironmentObject var session: DriverSessionManager
     @AppStorage(DriverScheduledDashboardPreference.key) private var showScheduledRidesOnDashboard = DriverScheduledDashboardPreference.defaultValue
     @StateObject private var vm = DriverDashboardVM()
@@ -2374,6 +2439,19 @@ struct DriverDashboardView: View {
         .onAppear {
             vm.startDashboard()
         }
+        .task(id: earningsScenePhase == .active ? earningsClockChange : -1) {
+            guard earningsScenePhase == .active else { return }
+            while !Task.isCancelled {
+                let reset = DriverEarningsDay.nextReset(after: Date())
+                vm.refreshEarningsSummary()
+                do {
+                    try await Task.sleep(for: .seconds(max(0, reset.timeIntervalSinceNow)))
+                } catch { return }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            earningsClockChange += 1
+        }
         .sheet(item: $activeSheet, content: sheetContent(_:))
         .sheet(item: $vm.drivingAccessNotice) { original in DriverDrivingAccessSheet(access: vm.drivingAccessNotice ?? original) }
         .onReceive(NotificationCenter.default.publisher(for: .driverNotificationRouteRequested)) { notification in
@@ -2386,10 +2464,20 @@ struct DriverDashboardView: View {
             }
         }
         .fullScreenCover(isPresented: Binding(
-            get: { vm.activeRide != nil },
+            get: { vm.activeRide != nil || vm.completedRideForRating != nil || vm.advancingQueue },
             set: { _ in }
         )) {
-            if let ride = vm.activeRide {
+            if let ride = vm.completedRideForRating {
+                DriverEndRideView(
+                    ride: ride, isSaving: vm.ratingSaving, saveError: vm.ratingError,
+                    hasNextRide: !vm.queuedRideIds.isEmpty || vm.activeRide != nil,
+                    onClose: { vm.submitRiderRating(ride: ride, rating: nil, feedback: "", skip: true) },
+                    onSubmit: { vm.submitRiderRating(ride: ride, rating: $0, feedback: $1) }
+                )
+                .id(ride.id)
+            } else if vm.advancingQueue && vm.activeRide == nil {
+                ProgressView("Getting your next pickup…")
+            } else if let ride = vm.activeRide {
                 ZStack(alignment: .bottom) {
                     DriverRideInProgressView(
                         ride: ride,
@@ -2424,7 +2512,7 @@ struct DriverDashboardView: View {
                     if !vm.stopRequestsAfterRide, let request = vm.pendingRequests.first {
                         IncomingRideRequestCard(
                             request: request,
-                            driverCoordinate: vm.pickupEstimateOriginCoordinate,
+                            driverCoordinate: ride.dropoffCoordinate,
                             rate: vm.rate(for: request.rideType),
                             isResponding: vm.respondingRequestIDs.contains(request.id),
                             responseError: vm.requestErrors[request.id],
@@ -2443,16 +2531,6 @@ struct DriverDashboardView: View {
                     }
                 }
             }
-        }
-        .sheet(item: $vm.completedRideForRating) { ride in
-            DriverEndRideView(
-                ride: ride,
-                onClose: vm.dismissCompletedRideRating,
-                onSubmit: { rating, feedback in
-                    vm.submitRiderRating(ride: ride, rating: rating, feedback: feedback)
-                }
-            )
-            .presentationDetents([.medium])
         }
         .onChange(of: vm.pendingRequests) { _, requests in
             if !requests.isEmpty { vm.dismissScheduledMapOpportunity() }

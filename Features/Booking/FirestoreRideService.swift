@@ -27,6 +27,27 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
     private var activeMatchSessionId: String?
     private var activeQuoteFingerprints: [String: String] = [:]
 
+    func favoriteDrivers(location: CLLocationCoordinate2D?, remove: String?) async throws -> [FavoriteDriver] {
+        guard let user = RydrWorkspace.auth.currentUser,
+              let raw = Bundle.main.object(forInfoDictionaryKey: "RYDR_BACKEND_BASE_URL") as? String,
+              let base = URL(string: raw), let url = URL(string: "/rides/favorites", relativeTo: base) else {
+            throw RideDispatchError.notSignedIn
+        }
+        var body: [String: Any] = [:]
+        if let location { body["location"] = ["lat": location.latitude, "lng": location.longitude] }
+        if let remove { body["removeId"] = remove }
+        var request = RydrWorkspace.urlRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(try await user.getIDToken())", forHTTPHeaderField: "Authorization")
+        request.setValue(try await appCheckToken(), forHTTPHeaderField: "X-Firebase-AppCheck")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        struct Result: Decodable { let drivers: [FavoriteDriver] }
+        return try JSONDecoder().decode(Result.self, from: data).drivers
+    }
+
     func fetchNearbyDrivers(
         pickup: String,
         dropoff: String,
@@ -36,7 +57,7 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
         dropoffCoordinate: CLLocationCoordinate2D?,
         estimatedDistanceMiles: Double?,
         riderPreferences: RiderRidePreferences?,
-        mode: RideBookingMode, excludedDriverIds: Set<String>
+        mode: RideBookingMode, excludedDriverIds: Set<String>, preferAvailable: Bool, favoriteID: String?
     ) async throws -> [Driver] {
         // A new search must never be able to reuse a previous driver's quote
         // or fingerprint if this request fails or returns no candidates.
@@ -50,7 +71,7 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
             pickupCoordinate: pickupCoordinate ?? center,
             dropoffCoordinate: dropoffCoordinate,
             riderPreferences: riderPreferences,
-            mode: mode, excludedDriverIds: excludedDriverIds
+            mode: mode, excludedDriverIds: excludedDriverIds, preferAvailable: preferAvailable, favoriteID: favoriteID
         )
         try Task.checkCancellation()
         activeMatchSessionId = match.sessionId
@@ -71,7 +92,7 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
         replacementForRideId: String?,
         riderPreferences: RiderRidePreferences?,
         riderVerified: Bool,
-        candidateDriverIds _: [String]
+        favoriteOnly: Bool, candidateDriverIds _: [String]
     ) async throws -> String {
         guard let user = RydrWorkspace.auth.currentUser else {
             throw RideDispatchError.notSignedIn
@@ -96,6 +117,7 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
             "matchSessionId": matchSessionId,
             "quoteFingerprint": quoteFingerprint,
             "selectedCandidateId": driverId,
+            "favoriteOnly": favoriteOnly,
             "pickup": pickup,
             "dropoff": dropoff,
             "rideType": rideType,
@@ -179,7 +201,7 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
         pickupCoordinate: CLLocationCoordinate2D,
         dropoffCoordinate: CLLocationCoordinate2D?,
         riderPreferences: RiderRidePreferences?,
-        mode: RideBookingMode, excludedDriverIds: Set<String>
+        mode: RideBookingMode, excludedDriverIds: Set<String>, preferAvailable: Bool, favoriteID: String?
     ) async throws -> BackendMatchSession {
         guard let dropoffCoordinate else { throw RideRequestError.routeEstimateRequired }
         guard let user = RydrWorkspace.auth.currentUser else { throw RideDispatchError.notSignedIn }
@@ -192,7 +214,11 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
             "dropoffCoordinate": ["lat": dropoffCoordinate.latitude, "lng": dropoffCoordinate.longitude]
         ]
         body["matchMode"] = mode.rawValue
-        if mode == .quick { body["excludedDriverIds"] = Array(excludedDriverIds) }
+        if mode == .quick {
+            body["excludedDriverIds"] = Array(excludedDriverIds)
+            body["preferAvailable"] = preferAvailable
+            if let favoriteID { body["favoriteDriverId"] = favoriteID }
+        }
         if let stop = requestedStopCoordinate {
             body["stopCoordinate"] = ["lat": stop.latitude, "lng": stop.longitude]
             body["stop"] = requestedStopName
@@ -376,6 +402,11 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
                         backendDurationMinutes: Self.doubleValue(data["backendDurationMinutes"]),
                         proratedCancellationChargeCents: Self.intValue(data["proratedCancellationChargeCents"]),
                         proratedCancellationDistanceMiles: Self.doubleValue(data["proratedCancellationDistanceMiles"]),
+                        queueDelayed: data["queueDelayed"] as? Bool ?? false,
+                        queueReleased: data["queueReleased"] as? Bool ?? false,
+                        queued: data["driverQueueStatus"] as? String == "queued",
+                        queueSeconds: (data["queueEstimate"] as? [String: Any]).flatMap { Self.intValue($0["durationSeconds"]) },
+                        promotedSeconds: (data["pickupEstimate"] as? [String: Any]).flatMap { Self.intValue($0["durationSeconds"]) },
                         stopChange: (data["stopChange"] as? [String: Any]).flatMap { change in
                             let fields = change.filter { $0.key != "decidedAt" }
                             guard let json = try? JSONSerialization.data(withJSONObject: fields) else { return nil }
@@ -437,7 +468,8 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
         }
 
         let profile = try await db.collection("publicDriverProfiles").document(driverId).getDocument().data() ?? [:]
-        let driverCoordinate = Self.coordinate(from: ride["driverLocation"])
+        let queued = ride["driverQueueStatus"] as? String == "queued"
+        let driverCoordinate = queued ? pickupCoordinate : Self.coordinate(from: ride["driverLocation"])
             ?? coordinate(from: profile)
             ?? pickupCoordinate
         let perMinute = Double(Self.intValue(ride["driverRatePerMinuteCents"]) ?? 0) / 100
@@ -463,7 +495,9 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
             acceptanceRate: Self.intValue(profile["acceptanceRate"]),
             gender: driverGender(from: profile),
             quotedRiderTotalCents: Self.intValue(ride["estimatedRiderTotalCents"]),
-            quotedDriverPayoutCents: Self.intValue(ride["estimatedDriverPayoutCents"])
+            quotedDriverPayoutCents: Self.intValue(ride["estimatedDriverPayoutCents"]),
+            pickupDurationSeconds: (ride["queueEstimate"] as? [String: Any]).flatMap { Self.doubleValue($0["durationSeconds"]) },
+            finishingRide: queued
         )
         return RideRecoverySnapshot(
             rideId: rideId,
@@ -481,7 +515,9 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
             pickupCoordinate: pickupCoordinate,
             dropoffCoordinate: dropoffCoordinate,
             driverCoordinate: driverCoordinate,
-            waitChargePerMinute: perMinute
+            waitChargePerMinute: perMinute,
+            bookingMode: ride["matchMode"] as? String == "quick" ? .quick : .manual,
+            favoriteOnly: ride["favoriteOnly"] as? Bool ?? false
         )
     }
 
@@ -578,7 +614,8 @@ final class FirestoreRideService: RideService, @unchecked Sendable {
             quotedDriverPayoutCents: rate.estimatedDriverPayoutCents,
             pickupDurationSeconds: (candidate["pickupEstimate"] as? [String: Any]).flatMap { Self.doubleValue($0["durationSeconds"]) },
             pickupDistanceMiles: (candidate["pickupEstimate"] as? [String: Any]).flatMap { Self.doubleValue($0["distanceMiles"]) },
-            pickupEstimateAt: (candidate["pickupEstimate"] as? [String: Any]).flatMap { Self.doubleValue($0["calculatedAtMillis"]) }.map { Date(timeIntervalSince1970: $0 / 1000) }
+            pickupEstimateAt: (candidate["pickupEstimate"] as? [String: Any]).flatMap { Self.doubleValue($0["calculatedAtMillis"]) }.map { Date(timeIntervalSince1970: $0 / 1000) },
+            finishingRide: candidate["finishingRide"] as? Bool ?? false
         )
     }
 

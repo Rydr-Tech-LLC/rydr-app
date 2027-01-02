@@ -363,3 +363,16 @@ test("cancelling a scheduled reservation during authorization cannot resurrect i
   assert.equal([...db.values.keys()].some(key => key.startsWith("rideRequestSignals/")), false);
   assert.equal([...db.values.keys()].some(key => key.startsWith("authorizationReleaseJobs/")), true);
 });
+
+test("driver beginning pickup during authorization gets no queue offer", async () => {
+  const db = readyDb();
+  db.values.set("rideRequests/next", { riderId: "rider-1", driverId: "driver-1", status: "authorizing" });
+  const authorizationProvider = async () => {
+    db.values.set("rides/current", { driverId: "driver-1", status: "enRouteToPickup" });
+  };
+  const { dispatchAuthorizedRequest } = require("../src/services/rideRequestService");
+  await assert.rejects(dispatchAuthorizedRequest({ db, rideId: "next", authorizationProvider }), /availability changed/);
+  assert.equal(db.values.get("rideRequests/next").status, "expired");
+  assert.equal(db.values.get("authorizationReleaseJobs/next").status, "pending");
+  assert.equal(db.values.has("rideRequestSignals/next"), false);
+});

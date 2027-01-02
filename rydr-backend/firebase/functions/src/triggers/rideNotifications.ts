@@ -37,6 +37,8 @@ interface RideDoc {
   status?: RideStatus;
   paymentStatus?: PaymentStatus;
   driverName?: string;
+  driverQueueStatus?: string;
+  queueReleased?: boolean;
   riderName?: string;
   pickup?: string;
   dropoff?: string;
@@ -164,13 +166,16 @@ export const onRideUpdated = onDocumentWritten("rides/{rideId}", async (event) =
   }
 
   // --- Ride lifecycle transitions (rider-facing) ---
-  if (beforeStatus !== afterStatus && riderId) {
+  const queued = after.driverQueueStatus === "queued";
+  const promoted = before?.driverQueueStatus === "queued" && after.driverQueueStatus === "active";
+  if ((beforeStatus !== afterStatus || promoted) && riderId) {
     if (afterStatus === "accepted" || afterStatus === "enRouteToPickup") {
       await sendPushToUser({
         audience: "rider",
         uid: riderId,
-        title: "Driver on the way",
-        body: after.driverName ? `${after.driverName} accepted your ride and is heading your way.` : "A driver accepted your ride request.",
+        title: queued ? "Driver confirmed" : "Driver on the way",
+        body: queued ? "Your driver is finishing a nearby ride. You’re next."
+          : `${after.driverName || "Your driver"} is heading to your pickup.`,
         route: { type: "rideAccepted", target: "activeRide", rideId }
       });
     } else if (ARRIVED_STATUSES.has(afterStatus) && !ARRIVED_STATUSES.has(beforeStatus)) {
@@ -214,7 +219,7 @@ export const onRideUpdated = onDocumentWritten("rides/{rideId}", async (event) =
           audience: "rider",
           uid: riderId,
           title: "Ride cancelled",
-          body: cancelledByDriver
+          body: after.queueReleased ? "This match is no longer available. Open Rydr to review your options." : cancelledByDriver
             ? "Your driver cancelled this ride. Choose another nearby driver to keep going."
             : cancelledByAdmin
               ? "Support cancelled this ride. Open Rydr to request another ride."
@@ -227,7 +232,7 @@ export const onRideUpdated = onDocumentWritten("rides/{rideId}", async (event) =
           audience: "driver",
           uid: driverId,
           title: "Ride cancelled",
-          body: "The rider cancelled this ride. Sorry for the inconvenience. We'll keep looking for nearby requests.",
+          body: after.queueReleased ? "This pickup is no longer available." : "The rider cancelled this ride. Sorry for the inconvenience. We'll keep looking for nearby requests.",
           route: { type: "rideCancelled", target: "dashboard", rideId }
         });
       }
@@ -236,7 +241,7 @@ export const onRideUpdated = onDocumentWritten("rides/{rideId}", async (event) =
 
   if (
     riderId &&
-    EN_ROUTE_TO_PICKUP_STATUSES.has(afterStatus) &&
+    !queued && EN_ROUTE_TO_PICKUP_STATUSES.has(afterStatus) &&
     !after.pickupEtaTwoMinuteNotifiedAt
   ) {
     const etaSeconds = pickupEtaSeconds(after);

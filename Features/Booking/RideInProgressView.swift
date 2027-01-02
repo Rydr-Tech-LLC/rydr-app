@@ -741,7 +741,7 @@ struct RideInProgressView: View {
     private var map: some View {
         RydrRideProgressMapView(
             position: $camera,
-            driverCoordinate: rideManager.liveDriverCoordinate,
+            driverCoordinate: rideManager.hidePickupTracking ? nil : rideManager.liveDriverCoordinate,
             pickupCoordinate: rideManager.pickupCoordinate,
             dropoffCoordinate: rideManager.dropoffCoordinate,
             stopCoordinate: rideManager.isAtOrHeadingToStop ? rideManager.tripStopCoordinate : nil,
@@ -751,6 +751,7 @@ struct RideInProgressView: View {
 
     /// Coordinates for the active leg (driver→pickup, then pickup→dropoff)
     private var legPolyline: [CLLocationCoordinate2D]? {
+        if rideManager.hidePickupTracking { return nil }
         switch rideManager.currentRide?.status {
         case .enRouteToPickup?:
             guard let pickup = rideManager.pickupCoordinate else { return nil }
@@ -786,6 +787,7 @@ struct RideInProgressView: View {
     // MARK: small UI bits
 
     private var phaseTitle: String {
+        if rideManager.awaitingDropoff { return "Finishing ride" }
         switch rideManager.currentRide?.status {
         case .enRouteToPickup?:
             return "On the way"
@@ -806,6 +808,7 @@ struct RideInProgressView: View {
     }
 
     private var phaseSubtitle: String {
+        if rideManager.awaitingDropoff { return "Your driver is confirmed and will head your way after drop-off." }
         let driver = rideManager.currentRide?.driver.name ?? "Your driver"
         switch rideManager.currentRide?.status {
         case .enRouteToPickup?:
@@ -883,6 +886,9 @@ struct RideInProgressView: View {
     }
 
     private var phaseInfoSubtitle: String {
+        if rideManager.awaitingDropoff {
+            return rideManager.queueDelayed ? "Pickup delayed. You can cancel at no charge." : "Your pickup time includes the current drop-off."
+        }
         switch rideManager.currentRide?.status {
         case .enRouteToDropoff?:
             return "Share your ETA with someone you trust, or follow the trip below."
@@ -913,6 +919,7 @@ struct RideInProgressView: View {
     }
 
     private var distanceText: String {
+        if rideManager.hidePickupTracking { return rideManager.awaitingDropoff ? "Up next" : "—" }
         guard let destination = activeDestinationCoordinate else { return "—" }
         let from = CLLocation(latitude: rideManager.liveDriverCoordinate.latitude, longitude: rideManager.liveDriverCoordinate.longitude)
         let to = CLLocation(latitude: destination.latitude, longitude: destination.longitude)
@@ -983,6 +990,7 @@ struct RideInProgressView: View {
     }
 
     private var statusHeadline: String {
+        if rideManager.awaitingDropoff { return rideManager.pickupETAAvailable ? "Estimated pickup in \(etaText)" : "Finishing ride · Updating ETA" }
         switch rideManager.currentRide?.status {
         case .enRouteToPickup?:
             return rideManager.pickupETAAvailable ? "Driver arrives in \(etaText)" : "Updating pickup ETA"
@@ -1061,7 +1069,7 @@ struct RideInProgressView: View {
             """
         } else {
             text = """
-            My Rydr driver is on the way.
+            \(rideManager.awaitingDropoff ? "My Rydr driver is finishing a nearby ride." : "My Rydr driver is on the way.")
             ETA: \(etaArrivalText) (\(etaText)).
             Trip: \(ride.pickup) → \(ride.dropoff)
             """

@@ -9,6 +9,9 @@ import SwiftUI
 
 struct DriverEndRideView: View {
     let ride: DriverActiveRide
+    let isSaving: Bool
+    let saveError: String?
+    let hasNextRide: Bool
     let onClose: () -> Void
     let onSubmit: (_ rating: Int?, _ feedback: String) -> Void
 
@@ -26,7 +29,7 @@ struct DriverEndRideView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Rate \(ride.riderName)")
                             .font(.title2.weight(.black))
-                        Text("Rating is optional. Add feedback only if it helps the next trip.")
+                        Text(hasNextRide ? "Submit or skip to continue to your next pickup." : "Submit or skip to return to your dashboard.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -41,21 +44,34 @@ struct DriverEndRideView: View {
                                     .foregroundStyle((rating ?? 0) >= value ? Color.yellow : Color(.systemGray3))
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("\(value) stars")
                         }
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
 
+                    if let rating, rating <= 3 {
+                        Label("Submitting this rating means you and this rider won’t be matched again.", systemImage: "shield.fill")
+                            .font(.subheadline)
+                    }
+                    Text("Feedback (optional)").font(.subheadline.bold())
                     TextEditor(text: $feedback)
                         .frame(minHeight: 120)
                         .padding(10)
                         .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemBackground)))
                         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.black.opacity(0.06), lineWidth: 1))
 
+                    if let saveError {
+                        Text(saveError).foregroundStyle(.red).font(.subheadline)
+                    }
                     Button {
-                        onSubmit(rating, feedback)
+                        if rating == nil && feedback.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            onClose()
+                        } else {
+                            onSubmit(rating, feedback)
+                        }
                     } label: {
-                        Text(rating == nil && feedback.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Back to Dashboard" : "Submit Rating")
+                        Text(isSaving ? "Saving…" : (rating == nil && feedback.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Skip rating" : "Submit feedback"))
                             .font(.headline.weight(.bold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
@@ -69,16 +85,12 @@ struct DriverEndRideView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        onClose()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.headline.weight(.bold))
-                    }
-                    .accessibilityLabel("Close rating")
+                    Button("Skip", action: onClose)
                 }
             }
         }
+        .disabled(isSaving)
+        .interactiveDismissDisabled()
     }
 
     private var completionHero: some View {

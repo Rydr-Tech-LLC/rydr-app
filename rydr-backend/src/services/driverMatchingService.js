@@ -131,6 +131,7 @@ function findBestDrivers({
   candidates,
   riderSexPreference = null,
   requireOnline = true,
+  reserveAvailable = false,
   maxPickupDistanceMiles = DEFAULT_MAX_PICKUP_DISTANCE_MILES,
   maxResults = DEFAULT_RESULT_LIMIT
 }) {
@@ -141,7 +142,7 @@ function findBestDrivers({
 
   if (!rideType || !pickup || !dropoff || !Number.isFinite(tripMiles) || tripMiles <= 0) return [];
 
-  return (Array.isArray(candidates) ? candidates : [])
+  const ranked = (Array.isArray(candidates) ? candidates : [])
     .map((candidate) => ({ id: String(candidate?.id || candidate?.driverId || ""), profile: candidate?.profile || candidate }))
     .filter((candidate) => candidate.id && candidate.profile && candidate.profile.standardDispatchEnabled !== false)
     .filter((candidate) => !requireOnline || candidate.profile.isOnline === true)
@@ -187,8 +188,13 @@ function findBestDrivers({
       if (left.distanceToPickupMiles !== right.distanceToPickupMiles) return left.distanceToPickupMiles - right.distanceToPickupMiles;
       const ratingDifference = Number(right.profile.rating || 0) - Number(left.profile.rating || 0);
       return ratingDifference || left.id.localeCompare(right.id);
-    })
-    .slice(0, Math.max(0, Math.min(Number(maxResults) || DEFAULT_RESULT_LIMIT, DEFAULT_RESULT_LIMIT)));
+    });
+  const pool = ranked.slice(0, Math.max(0, Math.min(Number(maxResults) || DEFAULT_RESULT_LIMIT, DEFAULT_RESULT_LIMIT)));
+  if (reserveAvailable && pool.length && pool.every(c => c.profile.availabilityStatus === "onCurrentRide")) {
+    const idle = ranked.find(c => c.profile.availabilityStatus === "available");
+    if (idle) pool[pool.length - 1] = idle;
+  }
+  return pool;
 }
 
 module.exports = {

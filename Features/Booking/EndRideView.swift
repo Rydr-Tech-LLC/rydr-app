@@ -89,10 +89,13 @@ struct EndRideView: View {
             )
 
             driverSummaryCard
+            if isFavoriteDriver {
+                Text("This driver will be saved when you submit. They’ll see you favorited them when you request them from your list.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             ratingCard
             tipCard
             complimentsCard
-            favoriteDriverCard
             feedbackCard
 
             if let feedbackError {
@@ -185,9 +188,18 @@ struct EndRideView: View {
                 HStack(spacing: 5) {
                     Text(displayReceipt?.driverName ?? "Your driver")
                         .font(.headline.weight(.black))
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.caption)
-                        .foregroundStyle(.blue)
+                    if phase == .rateAndTip && !(1...3).contains(rating) {
+                        Button {
+                            withAnimation(.spring) { isFavoriteDriver.toggle() }
+                        } label: {
+                            Image(systemName: isFavoriteDriver ? "heart.fill" : "heart")
+                                .font(.title3.bold()).foregroundStyle(.red)
+                                .frame(width: 44, height: 44)
+                                .background(Color.red.opacity(0.08), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(isFavoriteDriver ? "Undo favorite" : "Save favorite driver")
+                    }
                 }
                 Text("Rydr verified driver")
                     .font(.caption)
@@ -242,6 +254,7 @@ struct EndRideView: View {
                     Button {
                         withAnimation(.spring(response: 0.22, dampingFraction: 0.75)) {
                             rating = star
+                            if star <= 3 { isFavoriteDriver = false }
                         }
                     } label: {
                         Image(systemName: star <= rating ? "star.fill" : "star")
@@ -254,6 +267,10 @@ struct EndRideView: View {
             }
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .contain)
+            if (1...3).contains(rating) {
+                Label("Submitting this rating means you and this driver won’t be matched again.", systemImage: "shield.fill")
+                    .font(.subheadline)
+            }
         }
         .cardStyle()
     }
@@ -364,36 +381,6 @@ struct EndRideView: View {
                 )
         }
         .buttonStyle(.plain)
-    }
-
-    private var favoriteDriverCard: some View {
-        Button {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.78)) {
-                isFavoriteDriver.toggle()
-            }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: isFavoriteDriver ? "heart.fill" : "heart")
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(isFavoriteDriver ? Styles.rydrGradient : LinearGradient(colors: [.secondary], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: 42, height: 42)
-                    .background(Circle().fill(Color.red.opacity(0.08)))
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(isFavoriteDriver ? "Favorite driver added" : "Add as favorite driver")
-                        .font(.subheadline.weight(.black))
-                        .foregroundStyle(.primary)
-                    Text(isFavoriteDriver ? "You can find this driver faster next time." : "Save this driver for future ride preferences.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-            }
-            .cardStyle()
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(isFavoriteDriver ? "Remove favorite driver" : "Add favorite driver")
     }
 
     private var feedbackCard: some View {

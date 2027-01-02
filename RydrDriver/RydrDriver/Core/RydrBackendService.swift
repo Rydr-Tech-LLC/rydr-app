@@ -197,6 +197,19 @@ enum RydrBackendService {
         }
     }
 
+    static func favoritePreference(_ enabled: Bool? = nil) async throws -> Bool {
+        struct Preference: Codable { let enabled: Bool? }
+        guard let request = try await makeAuthenticatedRequest(path: "/driver/favorite-preference", method: "POST", body: Preference(enabled: enabled)) else {
+            throw URLError(.badURL)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let result = try JSONDecoder().decode(Preference.self, from: data).enabled else {
+            throw URLError(.badServerResponse)
+        }
+        return result
+    }
+
     static func promoteNextQueuedRide() async throws -> QueuePromotionResponse {
         let body = QueuePromotionRequest(requestId: UUID().uuidString)
         guard let request = try await makeAuthenticatedRequest(path: "/driver/queue/promote-next", method: "POST", body: body) else {
@@ -330,6 +343,8 @@ enum RydrBackendService {
     static func fetchDriverEarningsSummary() async throws -> EarningsSummaryResponse {
         guard let baseURLString,let base=URL(string:baseURLString),let url=URL(string:"/driver/earnings-summary",relativeTo:base),let user=RydrWorkspace.auth.currentUser else{throw URLError(.userAuthenticationRequired)}
         var request=RydrWorkspace.urlRequest(url:url);request.httpMethod="GET";request.setValue("Bearer \(try await user.getIDToken())",forHTTPHeaderField:"Authorization")
+        request.setValue(TimeZone.current.identifier, forHTTPHeaderField: "X-Driver-Time-Zone")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         let(data,response)=try await URLSession.shared.data(for:request);guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode) else{throw URLError(.badServerResponse)}
         return try JSONDecoder().decode(EarningsSummaryResponse.self,from:data)
     }
@@ -410,6 +425,7 @@ enum RydrBackendService {
         let requestId: String
         let reason: String?
         let queued: Bool
+        let ratingHandoff = true
     }
 
     private struct RideRouteEstimateRequest: Encodable {
@@ -478,6 +494,7 @@ enum RydrBackendService {
         let feedback: String
         let compliments: [String]
         let favoriteDriver: Bool
+        var skip = false
     }
 
     private struct QueuePromotionRequest: Encodable { let requestId: String }

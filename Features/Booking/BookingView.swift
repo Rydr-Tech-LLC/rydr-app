@@ -14,8 +14,9 @@ struct BookingView: View {
     @Environment(\.rydrRideAccent) private var rideAccent
     @Environment(\.rydrRideSurface) private var rideSurface
     // Inputs
-    let rideType: String
+    @State var rideType: String
     let userName: String
+    var favorite: FavoriteDriver? = nil
 
     // 🔹 Ride flow
     @Environment(\.scenePhase) private var scenePhase
@@ -311,7 +312,7 @@ struct BookingView: View {
         .sheet(isPresented: $showRoutePreview) {
             if let routeEstimate {
                 RoutePreviewSheet(
-                    rideType: rideType,
+                    rideType: rideType, favoriteName: favorite?.name,
                     pickup: pickupText,
                     stop: stopText,
                     dropoff: dropoffText,
@@ -428,10 +429,20 @@ struct BookingView: View {
                     .contentShape(Rectangle())
                     .gesture(sheetDrag)
 
+                if let favorite {
+                    Label("Booking with \(favorite.name)", systemImage: "heart.fill")
+                        .font(.title3.bold()).foregroundStyle(rideGradient)
+                    Picker("Ride type", selection: $rideType) {
+                        ForEach(favorite.rideTypes, id: \.self) { type in
+                            Text(type.replacingOccurrences(of: "Prestine", with: "Pristine")).tag(type)
+                        }
+                    }.pickerStyle(.menu).disabled(isPromoApplied)
+                } else {
                 Label(rideType, systemImage: bookingRideIcon)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(rideGradient)
                     .accessibilityIdentifier("bookingSelectedRideType")
+                }
 
                 if isCompactSheet {
                     compactBookingSummary
@@ -1147,10 +1158,11 @@ struct BookingView: View {
 
     private var requestRideSection: some View {
         VStack(spacing: 8) {
-            BookingChoices(rideType: rideType, enabled: canRequestRide) { mode in
+            BookingChoices(rideType: rideType, enabled: canRequestRide, favoriteName: favorite?.name) { mode in
                 Task { await requestRide(mode) }
             }
 
+            if favorite == nil {
             Button {
                 showScheduledList = true
             } label: {
@@ -1175,6 +1187,7 @@ struct BookingView: View {
             .foregroundStyle(rideGradient)
             .disabled(!canRequestRide)
             .opacity(canRequestRide ? 1 : 0.45)
+            }
 
             if let message = requestValidationMessage {
                 validationBanner(text: message)
@@ -1379,7 +1392,7 @@ struct BookingView: View {
             riderVerified: session.verifiedBadge,
             stop: stopName.isEmpty ? nil : stopName,
             stopCoordinate: resolvedStop,
-            mode: mode
+            mode: favorite == nil ? mode : .quick, favoriteID: favorite?.id, favoriteName: favorite?.name
         )
         showDriverSheet = true
     }
@@ -1740,10 +1753,16 @@ private struct ShortcutTile: View {
 private struct BookingChoices: View {
     let rideType: String
     let enabled: Bool
+    let favoriteName: String?
     let select: (RideBookingMode) -> Void
 
     var body: some View {
         HStack(spacing: 8) {
+            if let favoriteName {
+                Button { select(.quick) } label: {
+                    Label("Review ride with \(favoriteName)", systemImage: "heart.fill").frame(maxWidth: .infinity)
+                }
+            } else {
             Button { select(.manual) } label: {
                 Text("Choose My Driver")
                     .frame(maxWidth: .infinity)
@@ -1754,6 +1773,7 @@ private struct BookingChoices: View {
                     .frame(maxWidth: .infinity)
             }
             .accessibilityHint("Review one driver and fare for \(rideType) before confirming.")
+            }
         }
         .font(.subheadline.bold())
         .lineLimit(2)
@@ -2001,6 +2021,7 @@ private struct RoutePreviewSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let rideType: String
+    let favoriteName: String?
     let pickup: String
     let stop: String
     let dropoff: String
@@ -2106,7 +2127,7 @@ private struct RoutePreviewSheet: View {
 
             riderProfileRow
 
-            BookingChoices(rideType: rideType, enabled: canRequestRide && !isResolving) { mode in
+            BookingChoices(rideType: rideType, enabled: canRequestRide && !isResolving, favoriteName: favoriteName) { mode in
                 dismiss()
                 onRequest(mode)
             }

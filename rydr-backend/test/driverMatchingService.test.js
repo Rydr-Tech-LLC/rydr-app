@@ -122,3 +122,10 @@ test("legacy gender fields never stand in for a driver sex disclosure", () => {
   assert.equal(match(candidates, {riderSexPreference: "invalid"}).length, 2);
   assert.equal(match([candidate("unknown"), candidate("male", {driverSex: "male"})], {riderSexPreference: "female"}).length, 2);
 });
+
+test("reserve an available candidate before the 20-driver route cutoff", () => {
+  const busy = Array.from({ length: 20 }, (_, i) => candidate("busy-" + i, { availabilityStatus: "onCurrentRide" }));
+  const pool = match([...busy, candidate("idle", { rating: 4.1 })], { reserveAvailable: true });
+  assert.equal(pool.length, 20);
+  assert.equal(pool.at(-1).id, "idle");
+});

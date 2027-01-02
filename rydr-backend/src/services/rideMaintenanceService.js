@@ -27,10 +27,11 @@ async function maintainRideRequests({ db = getFirestore(), now = admin.firestore
     });
   }
   const queued = await db.collection('rides').where('driverQueueStatus', '==', 'queued').where('status', '==', 'accepted').limit(100).get();
-  for (const driverId of new Set(queued.docs.map(doc => doc.data().driverId).filter(Boolean))) {
-    try { await promoteNextQueuedRide({ driverId, requestId: `sweep_queue_${Math.floor(now.toMillis() / 60000)}`, db }); }
+  await Promise.all([...new Set(queued.docs.map(doc => doc.data().driverId).filter(Boolean))].map(async driverId => {
+    try { await promoteNextQueuedRide({ driverId, monitor: true, requestId: `sweep_queue_${Math.floor(now.toMillis() / 60000)}`, db }); }
     catch (err) { if (err.statusCode !== 409) results.push({ driverId, error: err.message }); }
-  }
+  }));
+  await require("./ridePairSafety").releaseBlockedPickups(db);
   return { results };
 }
 module.exports = { maintainRideRequests };

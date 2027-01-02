@@ -60,6 +60,9 @@ struct DriverSettingsView: View {
     @AppStorage(DriverNavigationHandoff.preferenceKey) private var defaultNavigationProvider = DriverNavigationProvider.rydr.rawValue
     @AppStorage(DriverScheduledDashboardPreference.key) private var showScheduledRidesOnDashboard = DriverScheduledDashboardPreference.defaultValue
 
+    @State private var favoriteEnabled: Bool?
+    @State private var favoriteSaving = false
+    @State private var favoriteError = false
     @State private var showLinkPhoneSheet = false
     @State private var phoneProviderLinked = RydrWorkspace.auth.currentUser?.providerData.contains { $0.providerID == PhoneAuthProviderID } ?? false
     @State private var cashHubTermsAccepted = false
@@ -278,7 +281,31 @@ struct DriverSettingsView: View {
         }
     }
 
-    private var queuedRideSection: some View {
+    @MainActor private func updateFavoritePreference(_ value: Bool? = nil) async {
+        guard !favoriteSaving else { return }
+        favoriteSaving = true
+        defer { favoriteSaving = false }
+        do {
+            favoriteEnabled = try await RydrBackendService.favoritePreference(value)
+            favoriteError = false
+        } catch { favoriteError = true }
+    }
+
+    @ViewBuilder private var queuedRideSection: some View {
+        Section {
+            Toggle(isOn: Binding(get: { favoriteEnabled ?? false }, set: { value in
+                Task { await updateFavoritePreference(value) }
+            })) {
+                Label("Favorite driver requests", systemImage: "heart.fill")
+            }
+            .disabled(favoriteSaving || favoriteEnabled == nil)
+            .task { await updateFavoritePreference() }
+            if favoriteError {
+                Button("Couldn’t update preference. Retry") { Task { await updateFavoritePreference() } }
+            }
+        } footer: {
+            Text("Let previous riders see your general availability and request you directly. Your location stays private until a ride is accepted.")
+        }
         Section {
             Toggle(isOn: $vm.autoAcceptQueuedRides) {
                 VStack(alignment: .leading, spacing: 3) {

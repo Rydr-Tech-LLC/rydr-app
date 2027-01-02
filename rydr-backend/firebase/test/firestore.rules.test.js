@@ -296,3 +296,20 @@ test("driver sex disclosure is optional, constrained, and owner writable only", 
   }
   await assertFails(updateDoc(doc(other, "drivers/driver-1"), {driverSex: "female"}));
 });
+
+test("only the driver can read the pending decision and clients cannot change safety blocks", async () => {
+  const driver = environment.authenticatedContext("driver-1", { phone_number: "+16783225555" }).firestore();
+  const rider = environment.authenticatedContext("rider-1", { phone_number: "+16783220004" }).firestore();
+  const hold = "driverRatingDecisions/driver-1";
+  await environment.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(),hold), {rideId:"finished"});
+    await setDoc(doc(ctx.firestore(),"ridePairBlocks/blocked"), {blocked:true});
+  });
+  await assertSucceeds(getDoc(doc(driver,hold)));
+  await assertFails(getDoc(doc(rider,hold)));
+  await assertFails(setDoc(doc(driver,hold),{rideId:null}));
+  for (const client of [driver,rider]) {
+    await assertFails(getDoc(doc(client,"ridePairBlocks/blocked")));
+    await assertFails(setDoc(doc(client,"ridePairBlocks/blocked"),{blocked:false}));
+  }
+});

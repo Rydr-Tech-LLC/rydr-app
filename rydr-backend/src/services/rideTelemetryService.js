@@ -48,7 +48,7 @@ async function recordRideTelemetry({ rideId, driverId, eventId, payload, db = ge
     if (eventSnap.exists) return { duplicate: true, recordedAt: null };
     const ride = rideSnap.data();
     if (ride.driverId !== driverId) throw error("Only the assigned driver may record telemetry", 403);
-    if (!TELEMETRY_STATUSES.has(ride.status)) throw error("Ride is not accepting trip telemetry", 409);
+    if (ride.driverQueueStatus === "queued" || !TELEMETRY_STATUSES.has(ride.status)) throw error("Ride is not accepting trip telemetry", 409);
     const now = admin.firestore.Timestamp.now();
     tx.create(eventRef, {
       rideId,

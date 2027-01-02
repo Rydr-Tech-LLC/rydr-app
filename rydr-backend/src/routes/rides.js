@@ -69,6 +69,10 @@ router.post("/internal/:rideId/payment-resolution", async (req, res, next) => {
 router.use(requireFirebaseAuth);
 router.use(requireFirebaseAppCheck);
 router.use(requireLiveBetaAccess);
+router.post("/favorites", async (req, res, next) => {
+  try { res.json(await require("../services/favoriteDriverService").favorites(req.firebaseUid, req.body)); }
+  catch (err) { next(err); }
+});
 router.post("/match-session", async (req, res, next) => {
   try {
     res.status(201).json({ ok: true, ...(await createRideMatchSession({ riderId: req.firebaseUid, payload: req.body })) });
@@ -176,7 +180,7 @@ router.post("/:rideId/stops/decision", async (req, res, next) => {
 });
 router.post("/:rideId/transition", async (req, res, next) => {
   try {
-    const result = await transitionRide({ rideId: req.params.rideId, action: req.body?.action, uid: req.firebaseUid, reason: req.body?.reason, requestId: req.body?.requestId, queued: req.body?.queued === true });
+    const result = await transitionRide({ rideId: req.params.rideId, action: req.body?.action, uid: req.firebaseUid, reason: req.body?.reason, requestId: req.body?.requestId, ratingHandoff: req.body?.ratingHandoff === true, queued: req.body?.queued === true });
     res.json({ ok: true, ...result });
   } catch (err) { next(err); }
 });

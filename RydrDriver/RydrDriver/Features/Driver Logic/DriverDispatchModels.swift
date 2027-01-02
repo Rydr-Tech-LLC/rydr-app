@@ -43,6 +43,8 @@ struct DriverRideRequest: Identifiable, Equatable {
     let createdAt: Date?
     let dispatchStatus: String?
     let offerExpiresAt: Date?
+    var favoriteRequest = false
+    var queueMiles: Double? = nil
     let ridePreferences: DriverVisibleRidePreferences?
 
     init(
@@ -114,6 +116,10 @@ struct DriverRideRequest: Identifiable, Equatable {
         dropoffCoordinate = Self.coordinate(from: data["dropoffCoordinate"] ?? data["dropoffLocation"] ?? data["dropoffGeoPoint"])
         createdAt = (data["offerCreatedAt"] as? Timestamp)?.dateValue()
             ?? (data["createdAt"] as? Timestamp)?.dateValue()
+        favoriteRequest = data["favoriteRequest"] as? Bool ?? false
+        if data["queueOffer"] as? Bool == true, let estimate = data["queueEstimate"] as? [String: Any] {
+            queueMiles = Self.doubleValue(estimate["distanceMiles"])
+        }
         dispatchStatus = data["dispatchStatus"] as? String
         offerExpiresAt = (data["offerExpiresAt"] as? Timestamp)?.dateValue()
         ridePreferences = DriverVisibleRidePreferences(data: data["ridePreferences"])

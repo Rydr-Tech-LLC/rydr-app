@@ -19,6 +19,10 @@ const router = express.Router();
 // then checked per-route below — the body is never trusted on its own.
 router.use(requireFirebaseAuth);
 
+router.post("/favorite-preference", requireLiveBetaAccess, async (req, res, next) => {
+  try { res.json(await require("../services/favoriteDriverService").favoritePreference(req.firebaseUid, req.body?.enabled)); }
+  catch (err) { next(err); }
+});
 router.post("/request-preference", async (req, res, next) => {
   try {
     res.json({ ok: true, ...(await setDriverRequestPreference({ uid: req.firebaseUid, stopRequestsAfterRide: req.body?.stopRequestsAfterRide })) });
@@ -120,7 +124,7 @@ router.get("/rate-card", async (req, res, next) => {
 });
 
 router.get("/earnings-summary", async (req, res, next) => {
-  try { return res.json({ ok: true, ...(await driverEarningsSummary({ uid: req.firebaseUid })) }); }
+  try { return res.json({ ok: true, ...(await driverEarningsSummary({ uid: req.firebaseUid, timeZone: req.get("X-Driver-Time-Zone") })) }); }
   catch (err) { return next(err); }
 });
 

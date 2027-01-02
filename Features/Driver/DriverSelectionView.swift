@@ -89,9 +89,12 @@ struct DriverSelectionView: View {
                         .indexViewStyle(.page(backgroundDisplayMode: .interactive))
                     } else if rideManager.availableDrivers.isEmpty {
                         EmptyDriverState(message: rideManager.rideRequestErrorMessage ?? "No nearby drivers are available right now.") {
-                            rideManager.retryDriverSearch()
+                            rideManager.restartDriverSearch()
                         }
                         .padding(.horizontal)
+                        if rideManager.favoriteID != nil {
+                            Button("Switch to Quick Match") { rideManager.searchWithoutFavorite() }
+                        }
                     } else {
                         // Paged cards with dots
                         TabView {
@@ -120,7 +123,7 @@ struct DriverSelectionView: View {
                         .padding(.top, 8)
                 }
             }
-            .navigationTitle(rideManager.isQuickMatch ? "Quick Match" : "Choose My Driver")
+            .navigationTitle(rideManager.favoriteName.map { "Booking with \($0)" } ?? (rideManager.isQuickMatch ? "Quick Match" : "Choose My Driver"))
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -360,7 +363,6 @@ private struct DriverCard: View {
     let promoAppliedDevFree: Bool
     let onConfirm: () -> Void
 
-    @State private var isFavorite = false
     @State private var pickupEstimateClock = Date()
 
     private var baseFare: Double {
@@ -389,24 +391,24 @@ private struct DriverCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        ScrollView(.vertical, showsIndicators: false) {
+            cardContent.padding(.vertical, 6).padding(.bottom, rideManager.isQuickMatch ? 0 : 32)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private var cardContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 rideBadge
                 Spacer()
-                Button {
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) {
-                        isFavorite.toggle()
-                    }
-                } label: {
-                    Image(systemName: isFavorite ? "heart.fill" : "heart")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(isFavorite ? Color.red : .primary)
-                        .frame(width: 42, height: 42)
-                        .background(Color(.systemBackground), in: Circle())
-                        .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+                Label(driver.finishingRide ? "Finishing ride" : "Available", systemImage: driver.finishingRide ? "clock.fill" : "checkmark.circle.fill")
+                    .font(.caption.bold())
+                    .foregroundStyle(driver.finishingRide ? Color.orange : Color.green)
+                    .minimumScaleFactor(0.8)
+                if rideManager.favoriteID == driver.id {
+                    Image(systemName: "heart.fill").foregroundStyle(.red).accessibilityLabel("Favorite driver")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isFavorite ? "Remove favorite driver" : "Favorite driver")
             }
 
             driverHeader
@@ -414,8 +416,10 @@ private struct DriverCard: View {
             vehicleHero
 
             HStack(spacing: 0) {
-                driverMetric(systemName: "mappin.circle.fill", value: distanceText, label: "away")
-                Divider().frame(height: 30)
+                if rideManager.favoriteID != driver.id {
+                    driverMetric(systemName: "mappin.circle.fill", value: distanceText, label: driver.finishingRide ? "after drop-off" : "away")
+                    Divider().frame(height: 30)
+                }
                 driverMetric(systemName: "timer", value: pickupETAText, label: "pickup ETA")
                 if let acceptanceRate = driver.acceptanceRate {
                     Divider().frame(height: 30)
@@ -452,12 +456,33 @@ private struct DriverCard: View {
             .font(.caption)
             .foregroundStyle(.secondary)
 
+            if rideManager.favoriteID == driver.id {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("If \(driver.name) is unavailable").font(.subheadline.bold())
+                    Picker("If unavailable", selection: $rideManager.favoriteOnly) {
+                        Text("Quick Match").tag(false)
+                        Text("Only \(driver.name)").tag(true)
+                    }.pickerStyle(.segmented)
+                    Text(rideManager.favoriteOnly
+                         ? "End this request without a fee. No other driver will be contacted."
+                         : "We’ll find another driver. A higher fare requires your confirmation.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Button(action: onConfirm) {
-                Text(rideManager.isQuickMatch ? "Confirm \(rideTypeDisplay) Quick Match" : "Confirm \(rideTypeDisplay) with \(driver.name)")
+                Text(rideManager.favoriteID == driver.id ? "Request \(driver.name)" : (rideManager.isQuickMatch ? "Confirm \(rideTypeDisplay) Quick Match" : "Confirm \(rideTypeDisplay) with \(driver.name)"))
                     .font(.headline.weight(.bold))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(RydrGradientButton())
+            if rideManager.isQuickMatch && rideManager.favoriteID == nil {
+                Button { rideManager.findNewDriver(skipping: driver) } label: {
+                    Label("Find a new driver", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .tint(brandAccent)
+            }
         }
         .padding(16)
         .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))

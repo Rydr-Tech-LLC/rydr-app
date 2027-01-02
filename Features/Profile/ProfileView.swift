@@ -350,6 +350,10 @@ struct ProfileView: View {
             }
             verifiedRiderCard
             TileGrid(tiles: [
+                .init(title: "Favorite Drivers",
+                      subtitle: "Book with drivers you trust",
+                      icon: "heart.fill",
+                      destination: AnyView(FavoriteDriversView())),
                 .init(title: "Cash Rydr Hub",
                       subtitle: "Posts, offers, and ride activity",
                       icon: "rectangle.on.rectangle.angled",

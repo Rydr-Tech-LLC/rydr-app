@@ -38,10 +38,7 @@ final class DriverEarningsService {
 
     private init() {}
 
-    /// Pulls the driver's completed rides (capped at the most recent 200, which
-    /// comfortably covers a rolling month for any active driver) plus their
-    /// most recent ride requests, and derives every Fare Insights metric from
-    /// that real data — no placeholder numbers.
+    /// Pulls completed rides and recent requests from the backend.
     func fetchSummary(uid: String) async throws -> DriverEarningsSummary {
         _ = uid
         let value = try await RydrBackendService.fetchDriverEarningsSummary()
@@ -74,5 +71,16 @@ final class DriverEarningsService {
         if let timestamp = value as? Timestamp { return timestamp.dateValue() }
         if let date = value as? Date { return date }
         return nil
+    }
+}
+
+enum DriverEarningsDay {
+    static func start(at date: Date, calendar: Calendar = .current) -> Date {
+        calendar.startOfDay(for: date.addingTimeInterval(-60)).addingTimeInterval(60)
+    }
+
+    static func nextReset(after date: Date, calendar: Calendar = .current) -> Date {
+        let start = start(at: date, calendar: calendar)
+        return calendar.date(byAdding: .day, value: 1, to: start)!
     }
 }

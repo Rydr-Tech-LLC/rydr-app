@@ -1,3 +1,4 @@
+const safety = require("./ridePairSafety");
 const { evaluateDriverCompliance } = require("../../firebase/functions/src/services/driverCompliancePolicy");
 const { premiumRideAllowed } = require("../../firebase/functions/src/services/premiumVehiclePolicy");
 const { admin, getFirestore } = require("../config/firebase");
@@ -137,7 +138,7 @@ function rydrBankRewardGroup(rideType) {
   return "go_eco";
 }
 
-async function transitionRide({ rideId, action, uid, reason, requestId, queued = false, actorRole = null }) {
+async function transitionRide({ rideId, action, uid, reason, requestId, queued = false, actorRole = null, routeProvider, queueRelease = false, pairRelease = false, ratingHandoff = false }) {
   const policy = ACTIONS[action];
   if (!policy) throw error("Unsupported ride action", 400);
   const isAdminAction = actorRole === "admin" && action === "admin_cancel";
@@ -194,6 +195,14 @@ async function transitionRide({ rideId, action, uid, reason, requestId, queued =
     const [rideSnap, requestSnap, outcomeSnap] = await Promise.all([tx.get(rideRef), tx.get(requestRef), tx.get(outcomeRef)]);
     if (!rideSnap.exists && !requestSnap.exists) throw error("Ride not found", 404);
     const ride = rideSnap.exists ? rideSnap.data() : requestSnap.data();
+    if (pairRelease && (!isAdminAction || ride.rideStartedAt || ride.startedAt
+        || !["accepted", "enRouteToPickup", "navigatingToPickup", "arrivedAtPickup"].includes(ride.status)
+        || !(await safety.blocked(db, ride.riderId, ride.driverId, tx)))) {
+      throw error("Assignment changed", 409);
+    }
+    if (queueRelease && (!isAdminAction || ride.driverQueueStatus !== "queued" || ride.status !== "accepted")) {
+      throw error("Queue assignment changed", 409);
+    }
     const isRiderAction = action === "rider_cancel";
     const assignedDriverId = ride.driverId || ride.targetDriverId || ride.requestedDriverId;
     if (!isAdminAction && (isRiderAction ? ride.riderId : assignedDriverId) !== uid) throw error("Ride action is not allowed for this user", 403);
@@ -215,12 +224,19 @@ async function transitionRide({ rideId, action, uid, reason, requestId, queued =
       throw error("Queued ride must be promoted before navigation starts", 409);
     }
 
+    if (["start_navigation", "arrive_pickup", "start_paid_wait", "start_ride"].includes(action)) {
+      await safety.requirePair(db, ride.riderId, assignedDriverId, tx);
+    }
     const driverSnap = ride.driverId ? await tx.get(db.collection("drivers").doc(ride.driverId)) : null;
     if (["driver_accept", "promote_queue", "start_navigation"].includes(action) && !premiumRideAllowed(driverSnap?.data() ?? {}, ride.rideType)) throw error("Premium vehicle verification is missing or expired", 409);
     if (["driver_accept", "promote_queue", "start_navigation"].includes(action)) {
       const compliancePolicy = (await tx.get(db.collection("platformConfig").doc("driverCompliance"))).data() ?? {};
       if (!evaluateDriverCompliance(driverSnap?.data() ?? {}, compliancePolicy).drivingAllowed || driverSnap?.data()?.documentComplianceHold === true || driverSnap?.data()?.backgroundCheckHold === true) throw error("Current documents and required screening are needed before driving", 409);
     }
+    const affectedQueue = action.endsWith("cancel") && ride.driverQueueStatus !== "queued" && ride.rideStartedAt && assignedDriverId
+      ? (await require("./queueEligibility").assignments(db, assignedDriverId, tx)).find(doc => doc.data().driverQueueStatus === "queued")
+      : null;
+    let queueFields = {};
     let driverAssignments = null;
     if (action === "driver_accept") {
       const presence = await tx.get(db.collection("driver_status").doc(uid));
@@ -231,6 +247,8 @@ async function transitionRide({ rideId, action, uid, reason, requestId, queued =
       const current = otherRides.find((doc) => doc.data().driverQueueStatus !== "queued");
       if (otherRides.some((doc) => doc.data().driverQueueStatus === "queued")) throw error("Driver already has a queued ride", 409);
       queued = Boolean(current);
+      queueFields = await require("./queueEligibility").offerEligibility({ db, tx, driverId: uid, request: ride, docs: otherRides, routeProvider });
+      if (!queueFields || (queued && !ride.queueOffer)) throw error("Driver is not eligible for a queued pickup", 409);
     }
     if (action === "start_paid_wait") {
       const arrivedAt = timestampMillis(ride.pickupWaitStartedAt ?? ride.arrivedAtPickupAt);
@@ -340,6 +358,8 @@ async function transitionRide({ rideId, action, uid, reason, requestId, queued =
       update.stopChange = { ...ride.stopChange, status: "expired", decidedAt: now };
     }
     if (action === "promote_queue") update.driverQueueStatus = "active";
+    if (affectedQueue) tx.set(affectedQueue.ref, { queueRequiresRecheck: true, queueEstimate: null }, { merge: true });
+    if (queueRelease || pairRelease) Object.assign(update, { queueReleased: true, riderStatusMessage: "This match is no longer available." });
     if (action.endsWith("cancel")) Object.assign(update, {
       driverQueueStatus: "cancelled",
       dispatchStatus: "cancelled",
@@ -363,6 +383,7 @@ async function transitionRide({ rideId, action, uid, reason, requestId, queued =
         createdAt: now
       });
       Object.assign(update, {
+        ...queueFields,
         acceptedDriverId: uid,
         driverId: uid,
         driverQueueStatus: queued ? "queued" : "active",
@@ -453,6 +474,14 @@ async function transitionRide({ rideId, action, uid, reason, requestId, queued =
         cancellationTotalChargeCents: outcome.outcomeType === "rider_cancellation" ? outcome.finalRiderChargeCents : null,
         financialOutcomeStatus: "finalized",
         paymentStatus: "pending"
+      });
+    }
+    // Legacy builds have no server-side Skip action. Only opt in builds that can resolve the hold.
+    if (action === "complete" && ratingHandoff) {
+      tx.set(safety.decisionRef(db, uid), {
+        rideId, createdAt: now, status: "completed", riderName: ride.riderName ?? "Rydr rider",
+        pickup: ride.pickup ?? "", dropoff: ride.dropoff ?? "", rideType: ride.rideType ?? "Rydr",
+        financialOutcomeStatus: "finalized", driverPayoutCents: outcome.driverPayoutCents, paymentStatus: "pending"
       });
     }
     if (!policy.requestOnly) tx.set(rideRef, !rideSnap.exists || action === "driver_accept" ? { ...ride, ...update } : update, { merge: true });

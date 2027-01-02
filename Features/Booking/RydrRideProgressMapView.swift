@@ -5,7 +5,7 @@ import CoreLocation
 struct RydrRideProgressMapView: View {
     @Binding var position: MapCameraPosition
 
-    let driverCoordinate: CLLocationCoordinate2D
+    let driverCoordinate: CLLocationCoordinate2D?
     let pickupCoordinate: CLLocationCoordinate2D?
     let dropoffCoordinate: CLLocationCoordinate2D?
     var stopCoordinate: CLLocationCoordinate2D? = nil
@@ -21,8 +21,8 @@ struct RydrRideProgressMapView: View {
                     .stroke(Styles.rydrGradient, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
             }
 
-            Annotation("", coordinate: driverCoordinate, anchor: .center) {
-                RydrRiderDriverDot()
+            if let driverCoordinate {
+                Annotation("", coordinate: driverCoordinate, anchor: .center) { RydrRiderDriverDot() }
             }
 
             if let pickupCoordinate {

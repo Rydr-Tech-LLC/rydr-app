@@ -1,3 +1,4 @@
+const safety = require("./ridePairSafety");
 const { assertLiveBetaAccess } = require("../../firebase/functions/src/services/liveBetaAccessPolicy");
 const { premiumRideAllowed } = require("../../firebase/functions/src/services/premiumVehiclePolicy");
 const { requireExecutiveEnabled } = require("./premiumPlatformService");
@@ -153,7 +154,7 @@ async function verifyPaymentReadiness({ authorization, fetchImpl = globalThis.fe
   return true;
 }
 
-async function dispatchAuthorizedRequest({ db, rideId, authorizationProvider, now }) {
+async function dispatchAuthorizedRequest({ db, rideId, authorizationProvider, now, routeProvider }) {
   const ref = db.collection("rideRequests").doc(rideId);
   const snap = await ref.get();
   const request = snap.data();
@@ -171,18 +172,25 @@ async function dispatchAuthorizedRequest({ db, rideId, authorizationProvider, no
         return { cancelled: true };
       }
     }
+    const eligibility = await require("./queueEligibility").offerEligibility({ db, tx, driverId: request.driverId, request, routeProvider });
+    if (!eligibility || (eligibility.queueOffer && request.matchedFinishingRide !== true)) {
+      tx.set(ref, { status: "expired", dispatchStatus: "expired", updatedAt: admin.firestore.Timestamp.now() }, { merge: true });
+      tx.set(db.collection("authorizationReleaseJobs").doc(rideId), { rideId, status: "pending", createdAt: admin.firestore.Timestamp.now() });
+      return { unavailable: true };
+    }
     const offeredAt = admin.firestore.Timestamp.now();
     const expiresAt = admin.firestore.Timestamp.fromMillis(offeredAt.toMillis() + OFFER_TTL_SECONDS * 1000);
     if (request.scheduledRideId) tx.set(db.collection("scheduledRideRequests").doc(request.scheduledRideId), {
       status: "active", activeRideId: rideId, activatedAt: offeredAt, updatedAt: offeredAt
     }, { merge: true });
-    tx.set(ref, { status: "pending", dispatchStatus: "offered", authorizationStatus: "authorized", offerCreatedAt: offeredAt, offerExpiresAt: expiresAt, updatedAt: offeredAt }, { merge: true });
+    tx.set(ref, { ...eligibility, status: "pending", dispatchStatus: "offered", authorizationStatus: "authorized", offerCreatedAt: offeredAt, offerExpiresAt: expiresAt, updatedAt: offeredAt }, { merge: true });
     tx.set(db.collection("rideRequestSignals").doc(rideId), {
       id: rideId, riderId: request.riderId, driverId: request.driverId, rideType: request.rideType,
       status: "pending", source: request.source, pickupCoordinate: request.pickupCoordinate,
       pickupGeoPoint: request.pickupGeoPoint, dispatchAttemptNumber: 1, expiresAt, createdAt: offeredAt, updatedAt: offeredAt
     });
   });
+  if (dispatchResult?.unavailable) throw error("Driver availability changed. Please search again.", 409);
   if (dispatchResult?.cancelled) throw error("This scheduled ride was cancelled before dispatch", 409);
 }
 
@@ -209,7 +217,7 @@ async function createRideRequest({
   const existingIdempotency = await idempotencyRef.get();
   if (existingIdempotency.exists) {
     const existing = existingIdempotency.data();
-    await dispatchAuthorizedRequest({ db, rideId: existing.rideId, authorizationProvider, now });
+    await dispatchAuthorizedRequest({ db, rideId: existing.rideId, authorizationProvider, now, routeProvider });
     return { rideId: existing.rideId, duplicate: true, quoteFingerprint: existing.quoteFingerprint ?? null };
   }
 
@@ -276,6 +284,7 @@ async function createRideRequest({
     throw error("The selected driver is no longer available", 409);
   }
 
+  await safety.requirePair(db, riderId, selectedCandidateId);
   await paymentVerifier({ riderId, authorization });
 
   const sessionRoute = matchSession?.backendRoute ?? null;
@@ -324,6 +333,10 @@ async function createRideRequest({
     riderVerified: rider.verifiedRider === true || rider.identityVerified === true,
     verifiedRider: rider.verifiedRider === true || rider.identityVerified === true,
     driverId: selectedCandidateId,
+    favoriteRequest: matchSession?.favoriteDriverId === selectedCandidateId,
+    favoriteOnly: matchSession?.favoriteDriverId === selectedCandidateId && payload.favoriteOnly === true,
+    matchMode: matchSession?.matchMode === "quick" ? "quick" : "manual",
+    matchedFinishingRide: sessionCandidate?.finishingRide === true,
     ...(matchSession?.stopCoordinate ? { stop: matchSession.stop, stopCoordinate: matchSession.stopCoordinate } : {}),
     pickup: pickupName,
     dropoff: dropoffName,
@@ -390,6 +403,10 @@ async function createRideRequest({
         quoteFingerprint: existing.quoteFingerprint ?? null
       };
     }
+    await safety.requirePair(db, riderId, selectedCandidateId, tx);
+    if (request.favoriteRequest && !await require("./favoriteDriverService").canTarget(db,riderId,selectedCandidateId,tx)) {
+      throw error("Favorite driver is unavailable.",409);
+    }
     if (matchSessionRef && (!currentMatchSession?.exists || currentMatchSession.data().status !== "open")) {
       throw error("The driver match session is no longer valid", 409);
     }
@@ -420,7 +437,7 @@ async function createRideRequest({
     return { duplicate: false, rideId, quoteFingerprint: fingerprint };
   });
 
-  await dispatchAuthorizedRequest({ db, rideId: transactionResult.rideId, authorizationProvider, now });
+  await dispatchAuthorizedRequest({ db, rideId: transactionResult.rideId, authorizationProvider, now, routeProvider });
   if (transactionResult.duplicate) return transactionResult;
 
   return {

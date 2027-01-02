@@ -51,6 +51,7 @@ function isEligibleCandidate(profile, rideType) {
 }
 
 async function selectNextCandidate({ db, request, attemptedDriverIds }) {
+  if (request.favoriteRequest) return null;
   // Match sessions store this pool in ranked backend order. Rematching keeps
   // that order while revalidating current availability before each offer.
   const hintedIds = normalizedCandidateIds(request.dispatchCandidateIds ?? request.dispatchCandidateHints)
@@ -131,8 +132,11 @@ async function initializeRideDispatch({ rideId, uid, candidateIds, requestId, db
     if (data.status !== "pending") throw error("Ride request is no longer pending", 409);
 
     const now = admin.firestore.Timestamp.now();
+    const eligibility = await require("./queueEligibility").offerEligibility({ db, tx, driverId: data.driverId, request: data });
+    if (!eligibility) throw error("Driver is unavailable", 409);
     const expiresAt = offerExpiration(now);
     const update = {
+      ...eligibility,
       dispatchStatus: "offered",
       dispatchAttemptNumber: 1,
       dispatchCandidateIds: hints,
@@ -190,7 +194,6 @@ async function advanceRideDispatch({ rideId, actorUid, actorRole, reason, reques
     ...(Array.isArray(initial.attemptedDriverIds) ? initial.attemptedDriverIds : []),
     initial.driverId
   ].filter(Boolean))];
-  const nextCandidate = await selectNextCandidate({ db, request: initial, attemptedDriverIds });
 
   return db.runTransaction(async (tx) => {
     const currentSnap = await tx.get(requestRef);
@@ -200,6 +203,13 @@ async function advanceRideDispatch({ rideId, actorUid, actorRole, reason, reques
     if (current.status !== "pending") return dispatchResult(current, false);
     if (current.driverId !== initial.driverId) return dispatchResult(current, true);
 
+    const skipped = [...attemptedDriverIds];
+    let nextCandidate, eligibility;
+    while ((nextCandidate = await selectNextCandidate({ db, request: current, attemptedDriverIds: skipped }))) {
+      eligibility = await require("./queueEligibility").offerEligibility({ db, tx, driverId: nextCandidate.id, request: current });
+      if (eligibility) break;
+      skipped.push(nextCandidate.id);
+    }
     const now = admin.firestore.Timestamp.now();
     const attemptNumber = Number(current.dispatchAttemptNumber || 1);
     const attemptRef = requestRef.collection("dispatchAttempts").doc(String(attemptNumber).padStart(4, "0"));
@@ -236,6 +246,7 @@ async function advanceRideDispatch({ rideId, actorUid, actorRole, reason, reques
 
     const expiresAt = offerExpiration(now);
     const rematch = {
+      ...eligibility,
       driverId: nextCandidate.id,
       status: "pending",
       dispatchStatus: "rematching",
