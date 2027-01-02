@@ -313,3 +313,16 @@ test("only the driver can read the pending decision and clients cannot change sa
     await assertFails(setDoc(doc(client,"ridePairBlocks/blocked"),{blocked:false}));
   }
 });
+
+for (const collectionName of ["riders", "drivers"]) {
+  test(collectionName + " allow verified signup without a waitlist entry but forbid self-approval", async () => {
+    const uid = collectionName === "drivers" ? "driver-2" : "rider-2";
+    const ref = claims => doc(environment.authenticatedContext(uid, claims).firestore(), collectionName, uid);
+    const profile = {firstName: "Taylor"};
+    await assertFails(setDoc(ref({}), profile));
+    const verified = ref({phone_number: "+14045550191"});
+    const privileges = collectionName === "drivers" ? {isApproved:true} : {hasRydrRiderAccess:true};
+    await assertFails(setDoc(verified, {...profile, ...privileges}));
+    await assertSucceeds(setDoc(verified, profile));
+  });
+}

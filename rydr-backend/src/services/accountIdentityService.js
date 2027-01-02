@@ -120,19 +120,14 @@ async function finalizeAccountProfile({ uid, role, token, payload, db = getFires
   const profileRef = db.collection(profileCollection).doc(uid);
   const indexRef = db.collection(indexCollection).doc(phone);
   const accountLinkRef = db.collection("accountLinks").doc(uid);
-  const inviteRef = db.collection("betaInvites").doc(role).collection("phones").doc(phone);
   const riderProfile = role === "rider" ? canonicalRiderProfile(payload) : null;
 
   return db.runTransaction(async (tx) => {
-    const [profileSnap, indexSnap, accountLinkSnap, inviteSnap] = await Promise.all([
+    const [profileSnap, indexSnap, accountLinkSnap] = await Promise.all([
       tx.get(profileRef),
       tx.get(indexRef),
-      tx.get(accountLinkRef),
-      tx.get(inviteRef)
+      tx.get(accountLinkRef)
     ]);
-    if (!inviteSnap.exists || inviteSnap.data().status !== "approved") {
-      throw error(`This phone number is not approved for the Rydr ${role} beta`, 403);
-    }
     if (indexSnap.exists && indexSnap.data().uid !== uid) {
       throw error("This verified phone number is linked to another account", 409, { code: "phone_index_conflict", role });
     }
@@ -204,7 +199,6 @@ async function syncAccountIdentity({ uid, role, token, profileData = null, accep
   const profileRef = db.collection(profileCollection).doc(uid);
   const indexRef = db.collection(indexCollection).doc(phone);
   const accountLinkRef = db.collection("accountLinks").doc(uid);
-  const inviteRef = db.collection("betaInvites").doc(role).collection("phones").doc(phone);
   let canonicalProfile = {};
   if (profileData !== null) {
     if (role !== "rider" || typeof profileData !== "object") throw error("Cash Hub profile data is only supported for riders", 400);
@@ -224,15 +218,11 @@ async function syncAccountIdentity({ uid, role, token, profileData = null, accep
   }
 
   return db.runTransaction(async (tx) => {
-    const [profileSnap, indexSnap, accountLinkSnap, inviteSnap] = await Promise.all([
+    const [profileSnap, indexSnap, accountLinkSnap] = await Promise.all([
       tx.get(profileRef),
       tx.get(indexRef),
-      tx.get(accountLinkRef),
-      tx.get(inviteRef)
+      tx.get(accountLinkRef)
     ]);
-    if (!profileSnap.exists && (!inviteSnap.exists || inviteSnap.data().status !== "approved")) {
-      throw error(`This phone number is not approved for the Rydr ${role} beta`, 403);
-    }
     const existingUid = indexSnap.exists ? indexSnap.data().uid : null;
     if (existingUid && existingUid !== uid) {
       throw error("This verified phone number is linked to another account", 409, {

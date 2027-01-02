@@ -70,3 +70,41 @@ test("driver account finalization requires every server-confirmed onboarding gat
   assert.throws(() => validateDriverFinalization({ ...complete, stripePayoutsEnabled: false }), /payout onboarding/i);
   assert.throws(() => validateDriverFinalization({ ...complete, betaWaiverVersion: "old" }), /beta waiver/i);
 });
+
+for (const role of ["rider", "driver"]) {
+  test(role + " signup and finalization work without invitations and enforce verified phone ownership", async () => {
+    const { syncAccountIdentity, finalizeAccountProfile, BETA_WAIVER_VERSION } = require("../src/services/accountIdentityService");
+    const records = new Map();
+    const db = {
+      collection(name) {
+        assert.ok(["riders","drivers","accountLinks","driverPhoneIndex","riderPhoneIndex"].includes(name));
+        return { doc: id => name + "/" + id };
+      },
+      runTransaction: work => work({
+        get: key => ({exists: records.has(key), data: () => records.get(key)}),
+        set: (key, data) => records.set(key, {...records.get(key), ...data})
+      })
+    };
+    const account = {uid:"new",role,db,token:{phone_number:"+14045550191"},acceptBetaWaiver:true};
+    await assert.rejects(syncAccountIdentity({...account,token:{}}), /verified Firebase phone/);
+    await syncAccountIdentity(account);
+    await assert.rejects(syncAccountIdentity({...account,uid:"other"}), /linked to another account/);
+    const profile = role + "s/new";
+    const payload = {firstName:"Taylor",lastName:"Lee",email:"taylor@example.com",
+      address:{street:"1 Main St",city:"Atlanta",state:"GA",zip:"30303"},agreedToTerms:true,betaWaiverAccepted:true};
+    if (role === "driver") {
+      await assert.rejects(finalizeAccountProfile(account), /driver name/);
+      Object.assign(records.get(profile), payload, {
+        license:{number:"D12345",state:"GA"},licenseStepCompleted:true,
+        vehicle:{make:"Toyota",model:"Camry",year:2025,plate:"TEST1"},vehicleStepCompleted:true,
+        identityVerified:true,identityVerificationStepCompleted:true,backgroundCheckStepCompleted:true,
+        stripePayoutsEnabled:true,payoutsStepCompleted:true
+      });
+    }
+    await finalizeAccountProfile({...account,payload});
+    const saved = records.get(profile);
+    assert.equal(saved.betaWaiverVersion,BETA_WAIVER_VERSION);
+    assert.equal(saved[role+"SignupCompleted"],true);
+    if (role === "driver") assert.notEqual(saved.isApproved,true);
+  });
+}

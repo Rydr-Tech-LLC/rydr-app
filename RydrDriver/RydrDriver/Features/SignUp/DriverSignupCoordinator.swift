@@ -243,15 +243,7 @@ struct DriverSignupCoordinator: View {
                                             errorText = "An account with this phone number already exists. Please sign in."
                                             existingAccountAlert = true
                                         } else {
-                                            betaInviteApproved(phoneE164: verifiedE164) { approved in
-                                                if approved {
-                                                    path.append(.betaWaiver)
-                                                } else {
-                                                    try? RydrWorkspace.auth.signOut()
-                                                    errorText = "This phone number has not been approved for the Rydr Driver beta yet. Join the waitlist or use the phone number from your beta approval."
-                                                    existingAccountAlert = true
-                                                }
-                                            }
+                                            path.append(.betaWaiver)
                                         }
                                     }
                                 }
@@ -780,17 +772,6 @@ struct DriverSignupCoordinator: View {
             .document(uid)
             .getDocument { snapshot, _ in
                 completion(snapshot?.exists == true)
-            }
-    }
-
-    private func betaInviteApproved(phoneE164: String, completion: @escaping (Bool) -> Void) {
-        RydrWorkspace.firestore
-            .collection("betaInvites")
-            .document("driver")
-            .collection("phones")
-            .document(phoneE164)
-            .getDocument { snapshot, _ in
-                completion(snapshot?.data()?["status"] as? String == "approved")
             }
     }
 

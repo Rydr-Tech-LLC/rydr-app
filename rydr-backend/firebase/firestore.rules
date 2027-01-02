@@ -48,12 +48,6 @@ service cloud.firestore {
         );
     }
 
-    function hasApprovedBetaInvite(roleName) {
-      return hasVerifiedPhone()
-        && exists(/databases/$(database)/documents/betaInvites/$(roleName)/phones/$(request.auth.token.phone_number))
-        && get(/databases/$(database)/documents/betaInvites/$(roleName)/phones/$(request.auth.token.phone_number)).data.status == "approved";
-    }
-
     function isServiceManagedWrite() {
       return isAdmin();
     }
@@ -996,7 +990,7 @@ service cloud.firestore {
       allow get: if isSelf(uid) || phoneMatches(resource.data) || isAdmin();
       allow list: if false;
       allow create: if isSelf(uid)
-        && hasApprovedBetaInvite("rider")
+        && hasVerifiedPhone()
         && request.resource.data.keys().hasOnly(riderClientWritableProfileFields());
       allow update: if isSelf(uid)
         && affectedKeys().hasOnly(riderClientWritableProfileFields());
@@ -1046,7 +1040,7 @@ service cloud.firestore {
       allow get: if isSelf(uid) || phoneMatches(resource.data) || isAdmin();
       allow list: if false;
       allow create: if isSelf(uid)
-        && hasApprovedBetaInvite("driver")
+        && hasVerifiedPhone()
         && request.resource.data.keys().hasOnly(driverClientWritableProfileFields())
         && validDriverSex();
       allow update: if isSelf(uid)

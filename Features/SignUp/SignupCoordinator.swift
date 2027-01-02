@@ -93,19 +93,9 @@ struct SignupCoordinator: View {
                         linkToCurrentUser: upgradingCashHubAccount || resumeSnapshot != nil
                     ) { verifiedPhone in
                         phoneNumber = verifiedPhone
-                        betaInviteApproved(phoneE164: verifiedPhone) { approved in
-                            Task { @MainActor in
-                                if approved {
-                                    writePhoneIndex(phoneE164: verifiedPhone, uid: RydrWorkspace.auth.currentUser?.uid ?? "")
-                                    if resumeSnapshot != nil { onCompleted?() }
-                                    else { path.append(.betaWaiver) }
-                                } else {
-                                    try? RydrWorkspace.auth.signOut()
-                                    betaAccessError = "This phone number has not been approved for the Rydr rider beta yet. Join the waitlist or use the phone number from your beta approval."
-                                    showBetaAccessAlert = true
-                                }
-                            }
-                        }
+                        writePhoneIndex(phoneE164: verifiedPhone, uid: RydrWorkspace.auth.currentUser?.uid ?? "")
+                        if resumeSnapshot != nil { onCompleted?() }
+                        else { path.append(.betaWaiver) }
                     }
                 }
             }
@@ -245,17 +235,6 @@ struct SignupCoordinator: View {
             .setData(fields, merge: true) { err in
                 if let err = err { betaAccessError = err.localizedDescription; showBetaAccessAlert = true }
                 else { onSaved() }
-            }
-    }
-
-    private func betaInviteApproved(phoneE164: String, completion: @escaping (Bool) -> Void) {
-        RydrWorkspace.firestore
-            .collection("betaInvites")
-            .document("rider")
-            .collection("phones")
-            .document(phoneE164)
-            .getDocument { snapshot, _ in
-                completion(snapshot?.data()?["status"] as? String == "approved")
             }
     }
 
